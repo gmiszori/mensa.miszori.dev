@@ -128,18 +128,33 @@ func (r *Refresher) refreshFood2050(ctx context.Context, monday time.Time) {
 	var results []result
 	failures, dishes := 0, 0
 	for _, c := range r.Catalog.Canteens {
+		loaded := 0                 // weeks whose pages all loaded
+		perPage := map[string]int{} // page URL -> dishes in those weeks
 		for w := range weeks {
 			weekStart := monday.AddDate(0, 0, 7*w)
-			days, err := r.food2050Week(ctx, c, weekStart)
+			days, pageDishes, err := r.food2050Week(ctx, c, weekStart)
 			if err != nil {
 				failures++
 				r.Log.Warn("FOOD2050 refresh failed, keeping previous menus", "canteen", c.ID, "week", weekStart.Format(time.DateOnly), "err", err)
 				continue
 			}
 			if days != nil {
+				loaded++
 				results = append(results, result{c.ID, weekStart, days})
 				for _, day := range days {
 					dishes += len(day.Lunch.Dishes) + len(day.Dinner.Dishes)
+				}
+			}
+			for page, n := range pageDishes {
+				perPage[page] += n
+			}
+		}
+		// A page that loads but has no dishes in any week has most likely moved: FOOD2050
+		// sometimes moves a menu to a new address and leaves the old one empty.
+		if loaded == weeks {
+			for _, page := range c.Food2050 {
+				if perPage[page.URL] == 0 {
+					r.Log.Warn("FOOD2050 canteen has no dishes, check its URL", "canteen", c.ID, "meal", page.Meal, "weeks", weeks, "url", page.URL)
 				}
 			}
 		}
@@ -156,17 +171,21 @@ func (r *Refresher) refreshFood2050(ctx context.Context, monday time.Time) {
 	}
 }
 
-// food2050Week builds one canteen's menus for one week. It returns nil, nil for canteens that
-// are not on FOOD2050.
-func (r *Refresher) food2050Week(ctx context.Context, c catalog.Canteen, weekStart time.Time) (map[string]menu.Day, error) {
+// food2050Week builds one canteen's menus for one week, and counts the dishes on each of its
+// pages (by URL). It returns nil, nil, nil for canteens that are not on FOOD2050.
+func (r *Refresher) food2050Week(ctx context.Context, c catalog.Canteen, weekStart time.Time) (map[string]menu.Day, map[string]int, error) {
 	if len(c.Food2050) == 0 {
-		return nil, nil
+		return nil, nil, nil
 	}
 	days := map[string]menu.Day{}
+	dishes := map[string]int{}
 	for _, page := range c.Food2050 {
 		items, err := r.Food2050.Week(ctx, page.URL, weekStart)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
+		}
+		for _, list := range items {
+			dishes[page.URL] += len(list)
 		}
 		now := time.Now().In(r.Zone)
 		r.addDetails(ctx, items, now.Format(time.DateOnly), now.AddDate(0, 0, 1).Format(time.DateOnly))
@@ -184,7 +203,7 @@ func (r *Refresher) food2050Week(ctx context.Context, c catalog.Canteen, weekSta
 			days[date] = day
 		}
 	}
-	return days, nil
+	return days, dishes, nil
 }
 
 // addDetails fills in prices and photos from the dishes' detail pages, four pages at a time.
