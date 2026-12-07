@@ -189,9 +189,10 @@ func (r *Refresher) food2050Week(ctx context.Context, c catalog.Canteen, weekSta
 
 // addDetails fills in prices and photos from the dishes' detail pages, four pages at a time.
 // Detail pages are cached in the store and normally downloaded only once. The exception is
-// dishes for today or tomorrow that have no photo yet: canteens upload photos shortly before
-// or on the day, so those pages are checked again on every refresh. A failed page just
-// leaves the dish as it is.
+// dishes for today or tomorrow: canteens upload photos shortly before or on the day, so those
+// pages are checked again on every refresh. Until then a page may already show the photo from
+// the last time the recipe was served, so having a photo doesn't mean it is the day's. A
+// failed page just leaves the dish as it is.
 func (r *Refresher) addDetails(ctx context.Context, items map[string][]food2050.Item, today, tomorrow string) {
 	var wg sync.WaitGroup
 	slots := make(chan struct{}, 4)
@@ -202,7 +203,7 @@ func (r *Refresher) addDetails(ctx context.Context, items map[string][]food2050.
 				continue
 			}
 			cached, ok := r.Store.CachedDetail(it.DetailURL)
-			if ok && (cached.Photo != "" || (date != today && date != tomorrow)) {
+			if ok && date != today && date != tomorrow {
 				it.Dish.Prices, it.Dish.Photo, it.Dish.Nutrition = cached.Prices, cached.Photo, cached.Nutrition
 				continue
 			}
