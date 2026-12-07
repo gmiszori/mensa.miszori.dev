@@ -3,6 +3,7 @@ package food2050
 import (
 	"encoding/json"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -101,15 +102,15 @@ func parseRows(text string) *nextData {
 	return d
 }
 
-// find returns, as JSON, every object whose "__typename" is typename, with all references
-// inside it replaced by the objects they point to.
-func (d *nextData) find(typename string) []json.RawMessage {
+// find returns, as JSON, every object whose "__typename" is one of typenames, with all
+// references inside it replaced by the objects they point to.
+func (d *nextData) find(typenames ...string) []json.RawMessage {
 	var out []json.RawMessage
 	var walk func(v any)
 	walk = func(v any) {
 		switch v := v.(type) {
 		case map[string]any:
-			if v["__typename"] == typename {
+			if name, ok := v["__typename"].(string); ok && slices.Contains(typenames, name) {
 				if raw, err := json.Marshal(d.resolve(v, 0)); err == nil {
 					out = append(out, raw)
 				}

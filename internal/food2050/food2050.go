@@ -4,6 +4,10 @@
 // The site has no public API, so we read the data its pages embed for the browser (see
 // nextdata.go) and pick out the objects we need by their "__typename".
 //
+// The site changed its data in December 2026 (renamed types, "dish" became "served", numbers
+// as strings). Both the old and the new shapes are read, so a rollback on their side, or an
+// old page in a cache, still works.
+//
 // Two kinds of pages are used:
 //   - the weekly page of an outlet: dishes per day, without prices
 //   - a dish's detail page: its prices and, once the canteen has uploaded one on the day
@@ -18,6 +22,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -55,7 +60,7 @@ func (c *Client) Week(ctx context.Context, pageURL string, day time.Time) (map[s
 
 	result := map[string][]Item{}
 	seen := map[string]bool{} // the same item can appear in the data more than once
-	for _, raw := range data.find("OutletMenuCategoryCalendarRangeDay") {
+	for _, raw := range data.find("OutletMenuChannelCalendarRangeDay", "OutletMenuCategoryCalendarRangeDay") {
 		var d weekDay
 		if json.Unmarshal(raw, &d) != nil || len(d.From.DateLocal) < 10 {
 			continue
@@ -65,11 +70,11 @@ func (c *Client) Week(ctx context.Context, pageURL string, day time.Time) (map[s
 			continue
 		}
 		for _, it := range d.MenuItems {
-			if it.Dish == nil || seen[it.ID] {
+			if it.recipe() == nil || seen[it.ID] {
 				continue
 			}
 			seen[it.ID] = true
-			if dish, ok := it.Dish.toDish(); ok {
+			if dish, ok := it.recipe().toDish(); ok {
 				result[date] = append(result[date], Item{Dish: dish, DetailURL: it.DetailURL})
 			}
 		}
@@ -89,15 +94,23 @@ func (c *Client) Detail(ctx context.Context, detailURL string) (menu.Detail, err
 			continue
 		}
 		d := menu.Detail{Prices: prices(it)}
-		if it.Dish != nil {
-			d.Photo = it.Dish.ImageURL
-			d.Nutrition = it.Dish.Stats.nutrition()
+		if r := it.recipe(); r != nil {
+			d.Photo = r.ImageURL
+			d.Nutrition = r.Stats.nutrition()
 		}
 		if d != (menu.Detail{}) {
 			return d, nil
 		}
 	}
 	return menu.Detail{}, nil
+}
+
+// recipe returns the dish the item serves, from whichever field the page uses.
+func (it menuItem) recipe() *dish {
+	if it.Served != nil {
+		return it.Served
+	}
+	return it.Dish
 }
 
 // prices sorts a menu item's prices into the three customer groups.
@@ -134,7 +147,8 @@ type weekDay struct {
 type menuItem struct {
 	ID        string `json:"id"`
 	DetailURL string `json:"detailUrl"`
-	Dish      *dish  `json:"dish"`
+	Served    *dish  `json:"served"` // since December 2026
+	Dish      *dish  `json:"dish"`   // before
 	Prices    []struct {
 		Amount   string `json:"amount"` // a string, e.g. "9" or "7.50"
 		Currency string `json:"currency"`
@@ -151,18 +165,20 @@ type dish struct {
 	IsVegetarian bool   `json:"isVegetarian"`
 	ImageURL     string `json:"imageUrl"` // only on detail pages, and only once a photo was uploaded
 	Stats        *stats `json:"stats"`    // only on detail pages
-	Allergens    []struct {
-		Allergen struct {
-			ExternalID string `json:"externalId"` // "cerealsContainingGluten", "soybeans", ...
-		} `json:"allergen"`
+	// Allergens the dish contains. "traceAllergens" (may contain traces) are left out.
+	Allergens []struct {
+		ExternalID string `json:"externalId"` // "cerealsContainingGluten", "soybeans", ...
+		Allergen   struct {
+			ExternalID string `json:"externalId"`
+		} `json:"allergen"` // before December 2026, the ID was wrapped in this
 	} `json:"allergens"`
 }
 
 // stats holds a dish's nutrition values, each per 100 g and for the whole portion.
 type stats struct {
 	ServingWeight *struct {
-		Amount float64 `json:"amount"`
-		Unit   string  `json:"unit"` // "g"
+		Amount number `json:"amount"`
+		Unit   string `json:"unit"` // "g"
 	} `json:"servingWeight"`
 	Energy        *amount `json:"energy"`
 	Fat           *amount `json:"fat"`
@@ -175,9 +191,35 @@ type stats struct {
 }
 
 type amount struct {
-	Per100g float64 `json:"amountPer100g"`
-	Total   float64 `json:"amount"` // in the whole portion
-	Unit    string  `json:"unit"`   // "kcal" for energy, "g" for the rest
+	Per100g  number `json:"amountPer100g"`
+	Total    number `json:"amountTotal"` // in the whole portion
+	OldTotal number `json:"amount"`      // the same, before December 2026
+	Unit     string `json:"unit"`        // "kcal" for energy, "g" for the rest
+}
+
+// total is the amount in the whole portion.
+func (a *amount) total() float64 {
+	if a.Total != 0 {
+		return float64(a.Total)
+	}
+	return float64(a.OldTotal)
+}
+
+// number is a JSON number the page writes either as a number (12.5) or as a string ("12.5").
+type number float64
+
+func (n *number) UnmarshalJSON(b []byte) error {
+	s := strings.Trim(string(b), `"`)
+	if s == "" || s == "null" {
+		*n = 0
+		return nil
+	}
+	f, err := strconv.ParseFloat(s, 64)
+	if err != nil {
+		return err
+	}
+	*n = number(f)
+	return nil
 }
 
 // nutrition returns the dish's nutrition values, or nil if the page has none.
@@ -187,7 +229,7 @@ func (s *stats) nutrition() *menu.Nutrition {
 	}
 	n := &menu.Nutrition{Per100g: menu.Nutrients{}}
 	if s.ServingWeight != nil && s.ServingWeight.Unit == "g" && s.ServingWeight.Amount > 0 {
-		n.PortionGrams = s.ServingWeight.Amount
+		n.PortionGrams = float64(s.ServingWeight.Amount)
 		n.Portion = menu.Nutrients{}
 	}
 	for key, a := range map[string]*amount{"energy": s.Energy, "fat": s.Fat, "saturates": s.SaturatedFat,
@@ -205,12 +247,12 @@ func (s *stats) nutrition() *menu.Nutrition {
 		default:
 			continue
 		}
-		if a.Per100g < 0 || a.Total < 0 {
+		if a.Per100g < 0 || a.total() < 0 {
 			continue
 		}
-		n.Per100g[key] = a.Per100g * scale
+		n.Per100g[key] = float64(a.Per100g) * scale
 		if n.Portion != nil {
-			n.Portion[key] = a.Total * scale
+			n.Portion[key] = a.total() * scale
 		}
 	}
 	return n
@@ -226,7 +268,11 @@ func (d *dish) toDish() (menu.Dish, bool) {
 	}
 	var names []string
 	for _, a := range d.Allergens {
-		names = append(names, a.Allergen.ExternalID)
+		id := a.ExternalID
+		if id == "" {
+			id = a.Allergen.ExternalID
+		}
+		names = append(names, id)
 	}
 	out := menu.Dish{
 		Name:        menu.Same(name),

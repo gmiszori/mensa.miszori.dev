@@ -12,81 +12,98 @@ import (
 	"mensaplan/internal/menu"
 )
 
-// The testdata files are real pages of the Untere Mensa (UZH) for the week of 2026-10-26.
+// The testdata files are real pages of the Untere Mensa (UZH): the weeks of 2026-10-26, in
+// the site's old format, and of 2026-12-07, in its current one. Both formats must keep working.
 func TestWeekAndPrices(t *testing.T) {
-	site := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch r.URL.Path {
-		case "/weekly":
-			http.ServeFile(w, r, "testdata/week.html")
-		case "/detail":
-			http.ServeFile(w, r, "testdata/detail.html")
-		case "/detail-with-photo":
-			http.ServeFile(w, r, "testdata/detail-with-photo.html")
-		default:
-			http.NotFound(w, r)
-		}
-	}))
-	defer site.Close()
-	c := New(site.Client())
+	for _, c := range []struct {
+		name, week, monday string
+		first              string // the first dish on Monday
+		// A detail page for a later day, with its prices and nutrition values.
+		detail               string
+		prices               menu.Prices
+		grams, kcal, kcal100 float64
+		detailPhoto          bool
+		// The same kind of page on the day itself, after the canteen uploaded a photo.
+		withPhoto string
+	}{
+		{name: "old format", week: "week-2026-10.html", monday: "2026-10-26", first: "Nasi Goreng",
+			detail: "detail-2026-10.html", prices: menu.Prices{Student: 9, Staff: 11, External: 15},
+			grams: 487, kcal: 737, kcal100: 151,
+			withPhoto: "detail-with-photo-2026-10.html"},
+		{name: "new format", week: "week-2026-12.html", monday: "2026-12-07", first: "Gemüse Eintopf",
+			// Next week's dish already has the photo from the last time it was served.
+			detail: "detail-next-week-2026-12.html", prices: menu.Prices{Student: 6.1, Staff: 9, External: 13},
+			grams: 755, kcal: 652, kcal100: 86, detailPhoto: true,
+			withPhoto: "detail-today-2026-12.html"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			site := httptest.NewServer(http.FileServer(http.Dir("testdata")))
+			defer site.Close()
+			client := New(site.Client())
+			monday, _ := time.Parse(time.DateOnly, c.monday)
 
-	days, err := c.Week(context.Background(), site.URL+"/weekly", time.Date(2026, 10, 26, 0, 0, 0, 0, time.UTC))
-	if err != nil {
-		t.Fatal(err)
-	}
-	monday := days["2026-10-26"]
-	if len(monday) == 0 {
-		t.Fatalf("no dishes on Monday; got days %v", keys(days))
-	}
-	nasi := monday[0].Dish
-	if nasi.Name.DE != "Nasi Goreng" || nasi.Diet != "vegan" {
-		t.Errorf("first dish: %+v", nasi)
-	}
-	if len(nasi.Allergens) == 0 || nasi.Allergens[0] != "gluten" {
-		t.Errorf("allergens: %v", nasi.Allergens)
-	}
-	if monday[0].DetailURL == "" {
-		t.Error("missing detail URL")
-	}
-	for date := range days {
-		if date < "2026-10-26" || date > "2026-11-01" {
-			t.Errorf("date %s is outside the requested week", date)
-		}
-	}
-
-	// A detail page for a future day: prices, but no photo yet.
-	detail, err := c.Detail(context.Background(), site.URL+"/detail")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if p := detail.Prices; p.Student != 9 || p.Staff != 11 || p.External != 15 {
-		t.Errorf("prices: %+v", p)
-	}
-	if detail.Photo != "" {
-		t.Errorf("unexpected photo %q", detail.Photo)
-	}
-	if n := detail.Nutrition; n == nil {
-		t.Error("nutrition missing")
-	} else {
-		if n.PortionGrams != 487 || math.Round(n.Portion["energy"]) != 737 || math.Round(n.Per100g["energy"]) != 151 {
-			t.Errorf("energy: %v kcal per 100 g, %v kcal in %v g", n.Per100g["energy"], n.Portion["energy"], n.PortionGrams)
-		}
-		for _, key := range menu.NutrientKeys {
-			if _, ok := n.Per100g[key]; !ok {
-				t.Errorf("%s missing", key)
+			days, err := client.Week(context.Background(), site.URL+"/"+c.week, monday)
+			if err != nil {
+				t.Fatal(err)
 			}
-		}
-	}
+			first := days[c.monday]
+			if len(first) == 0 {
+				t.Fatalf("no dishes on Monday; got days %v", keys(days))
+			}
+			dish := first[0].Dish
+			if dish.Name.DE != c.first || dish.Diet != "vegan" {
+				t.Errorf("first dish: %+v", dish)
+			}
+			if len(dish.Allergens) == 0 || dish.Allergens[0] != "gluten" {
+				t.Errorf("allergens: %v", dish.Allergens)
+			}
+			if first[0].DetailURL == "" {
+				t.Error("missing detail URL")
+			}
+			sunday := monday.AddDate(0, 0, 6).Format(time.DateOnly)
+			for date := range days {
+				if date < c.monday || date > sunday {
+					t.Errorf("date %s is outside the requested week", date)
+				}
+			}
 
-	// The same kind of page on the day itself, after the canteen uploaded a photo.
-	detail, err = c.Detail(context.Background(), site.URL+"/detail-with-photo")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.HasPrefix(detail.Photo, "https://storage.googleapis.com/dish-images-prod/") {
-		t.Errorf("photo URL: %q", detail.Photo)
-	}
-	if detail.Prices.Student == 0 {
-		t.Errorf("prices missing: %+v", detail.Prices)
+			detail, err := client.Detail(context.Background(), site.URL+"/"+c.detail)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if detail.Prices != c.prices {
+				t.Errorf("prices: %+v, want %+v", detail.Prices, c.prices)
+			}
+			if (detail.Photo != "") != c.detailPhoto {
+				t.Errorf("photo %q, want one: %v", detail.Photo, c.detailPhoto)
+			}
+			if n := detail.Nutrition; n == nil {
+				t.Error("nutrition missing")
+			} else {
+				if n.PortionGrams != c.grams || math.Round(n.Portion["energy"]) != c.kcal || math.Round(n.Per100g["energy"]) != c.kcal100 {
+					t.Errorf("energy: %v kcal per 100 g, %v kcal in %v g", n.Per100g["energy"], n.Portion["energy"], n.PortionGrams)
+				}
+				for _, key := range menu.NutrientKeys {
+					if _, ok := n.Per100g[key]; !ok {
+						t.Errorf("%s missing", key)
+					}
+				}
+			}
+
+			detail, err = client.Detail(context.Background(), site.URL+"/"+c.withPhoto)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !strings.HasPrefix(detail.Photo, PhotoURL) {
+				t.Errorf("photo URL: %q", detail.Photo)
+			}
+			if detail.Prices.Student == 0 {
+				t.Errorf("prices missing: %+v", detail.Prices)
+			}
+			if detail.Nutrition == nil {
+				t.Error("nutrition missing")
+			}
+		})
 	}
 }
 
