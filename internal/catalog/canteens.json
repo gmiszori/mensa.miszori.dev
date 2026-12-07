@@ -25,7 +25,7 @@
       ] },
     { "id": "uzh-obere-mensa", "name": "Obere Mensa", "campus": "zentrum", "address": "Künstlergasse 10, 8001 Zürich", "lat": 47.373997, "lng": 8.548252,
       "lunch": "11:00-14:30",
-      "food2050": [ { "url": "https://app.food2050.ch/de/zfv/universitat-zurich~campus-zentrum/obere-mensa/menu/week/lunch", "meal": "lunch" } ] },
+      "food2050": [ { "url": "https://app.food2050.ch/de/zfv/universitat-zurich~campus-zentrum/obere-mensa/menu/week/mittagsverpflegung", "meal": "lunch" } ] },
     { "id": "uzh-platte-14", "name": "Platte 14", "campus": "zentrum", "address": "Plattenstrasse 14/20, 8032 Zürich", "lat": 47.3740968, "lng": 8.5526502,
       "lunch": "11:00-13:30",
       "food2050": [ { "url": "https://app.food2050.ch/de/zfv/universitat-zurich~platte-14/platte-14/menu/week/mittagsverpflegung", "meal": "lunch" } ] },
