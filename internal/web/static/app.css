@@ -369,12 +369,11 @@ details.expanded .dish-row.has-photo { grid-template-columns: 1fr auto; }
 
 .empty { color: var(--text-sub); padding: 24px 0; text-align: center; }
 /* ---------- Placeholder cards while app.js applies the settings (see boot.js) ---------- */
-/* The menus wait hidden (.loading) until they are sorted by the settings; the placeholders show
-   only once that takes long enough to notice (.waiting, after 400 ms), or at once after picking
-   another day (see boot.js). They fade in. */
+/* The menus wait hidden (.loading) until they are sorted by the settings, or until the day
+   picked arrives (see switchDay in app.js); the placeholders show only once that takes long
+   enough to notice (.waiting, after 400 ms). They fade in. */
 .skeletons { display: none; }
 html.loading.waiting .skeletons { display: grid; animation: fade-in 0.2s ease-out; }
-html[data-arrive].loading .skeletons { animation: none; } /* already shown on the page before */
 @keyframes fade-in { from { opacity: 0; } }
 html.loading #canteens, html.loading #no-results,
 html.loading #starred-hits, html.loading #hidden-count { display: none; }
@@ -397,10 +396,6 @@ html.loading #starred-hits, html.loading #hidden-count { display: none; }
 .sk-line { height: 14px; }
 .sk-line.short { width: 70%; height: 12px; }
 @keyframes shimmer { from { background-position: 100% 0; } to { background-position: 0 0; } }
-/* On a page opened by picking a day (see boot.js), the menus fade in and rise into place as
-   they replace the placeholders, so switching days reads as one smooth change. */
-html[data-arrive]:not(.loading) #canteens { animation: arrive 0.4s cubic-bezier(0.2, 0, 0, 1); }
-@keyframes arrive { from { opacity: 0; transform: translateY(10px); } }
 /* The project's footer: where the menus come from, and the endorsement "by miszori.dev". It
    sits at the bottom of the window when the menus are shorter than it. */
 .site-footer { margin-top: auto; font-size: 14px; color: var(--text-sub); }

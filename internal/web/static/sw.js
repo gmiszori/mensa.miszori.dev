@@ -61,6 +61,11 @@ self.addEventListener('message', (e) => {
     e.waitUntil(refreshPage(e.data.refresh).then((answer) => e.ports[0]?.postMessage(answer)));
     return;
   }
+  // Which days can open offline (see reachable in app.js).
+  if (e.data?.savedDays === true) {
+    e.waitUntil(savedDays().then((days) => e.ports[0]?.postMessage(days)));
+    return;
+  }
   const days = e.data?.save;
   if (!Array.isArray(days) || !days.every(isDay)) return;
   const version = /^[0-9a-f]+$/.test(e.data.version) ? e.data.version : undefined;
@@ -239,7 +244,8 @@ async function inParallel(items, limit, work) {
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== self.location.origin) return;
-  if (e.request.mode === 'navigate' && url.pathname === '/') {
+  // Pages: opened, or fetched by app.js to switch days in place (see switchDay).
+  if (url.pathname === '/' && (e.request.mode === 'navigate' || e.request.headers.get('X-Mensaplan-Page') === '1')) {
     e.respondWith(page(e, url));
   } else if (url.pathname.startsWith('/photos/')) {
     e.respondWith(photo(e.request));

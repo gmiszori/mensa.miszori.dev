@@ -18,10 +18,11 @@
   const allTexts = JSON.parse(body.dataset.texts || '{}'); // {en: {...}, de: {...}}
   const grid = document.getElementById('canteens');
   const topbar = document.getElementById('topbar');
-  const cards = [...document.querySelectorAll('.canteen')];
-  // Decided here rather than by the server, because a page saved for offline use (sw.js) may
-  // be shown on a later day.
-  const isToday = body.dataset.date === zurichDate();
+  // The day's canteens, and whether the day is today; both change when another day is picked
+  // (see switchDay). Today is decided here rather than by the server, because a page saved for
+  // offline use (sw.js) may be shown on a later day.
+  let cards = [...document.querySelectorAll('.canteen')];
+  let isToday = body.dataset.date === zurichDate();
   const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 
   // ---------- the settings, kept in this browser only ----------
@@ -127,8 +128,9 @@
     const spans = el.querySelectorAll('span[lang]');
     return spans.length ? [...spans].map((span) => span.textContent).join(' ') : el.textContent;
   };
-  const searchText = new Map([...document.querySelectorAll('.dish')].map((dish) => [dish,
+  const buildSearchText = () => new Map([...document.querySelectorAll('.dish')].map((dish) => [dish,
     fold(`${bothLanguages(dish.querySelector('.name-text'))} ${bothLanguages(dish.querySelector('.dish-desc'))}`)]));
+  let searchText = buildSearchText();
 
   // No campus selected in the settings means all campuses.
   const campusMatches = (campus) => settings.campuses.length === 0 || settings.campuses.includes(campus);
@@ -808,6 +810,7 @@
     for (const animation of morph) animation.cancel();
     morph = [];
     whenButton.setAttribute('aria-expanded', String(open));
+    if (open) markOfflineDays();
     whenButton.classList.remove('morphed');
     whenPanel.hidden = false;
     const done = () => {
@@ -824,7 +827,7 @@
     const button = whenButton.getBoundingClientRect();
     const small = `inset(${panel.height - button.height}px 0px 0px ${panel.width - button.width}px round ${button.height / 2}px)`;
     const big = `inset(0px 0px 0px 0px round ${getComputedStyle(whenPanel).borderTopLeftRadius})`;
-    const timing = { duration: open ? 340 : 260, easing: 'cubic-bezier(0.2, 0, 0, 1)' };
+    const timing = { duration: 340, easing: 'cubic-bezier(0.2, 0, 0, 1)' }; // as slow closing as opening
     const fadeIn = [{ opacity: 0 }, { opacity: 0, offset: 0.3 }, { opacity: 1 }];
     const fadeOut = [{ opacity: 1 }, { opacity: 0, offset: 0.3 }, { opacity: 0 }];
     morph = [
@@ -843,13 +846,17 @@
   function setMeal(meal) {
     state.meal = meal;
     showMealLabel();
-    // Switching day keeps the meal.
+    mealOnLinks();
+    apply();
+  }
+
+  // Switching day keeps the meal.
+  function mealOnLinks() {
     for (const link of document.querySelectorAll('[data-day-link]')) {
       const url = new URL(link.href);
-      url.searchParams.set('meal', meal);
+      url.searchParams.set('meal', state.meal);
       link.href = url.pathname + url.search;
     }
-    apply();
   }
 
   whenButton.addEventListener('click', () => showPicker(!pickerOpen()));
@@ -872,34 +879,153 @@
     });
   }
 
-  // Picking another day: the picker closes while the day's page loads, and the menus here fade
-  // into the placeholder cards at once. That page opens with the same cards (see boot.js), and
-  // its menus rise into place out of them (html[data-arrive], see app.css).
-  const ARRIVE = 'mp-arrive';
-  for (const link of document.querySelectorAll('.cal [data-day-link]')) {
-    link.addEventListener('click', (e) => {
-      if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return; // a new tab
-      e.preventDefault();
-      if (link.classList.contains('unsaved')) return;
+  // Picking another day: the picker closes, and the day is switched in place (switchDay). One
+  // listener for all days, as switching replaces them.
+  whenPanel.addEventListener('click', (e) => {
+    const link = e.target.closest('[data-day-link]');
+    if (!link || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return; // a new tab
+    e.preventDefault();
+    if (link.classList.contains('unsaved')) return;
+    if (link.getAttribute('aria-current') === 'page') {
       showPicker(false);
-      if (link.getAttribute('aria-current') === 'page') return;
-      try { sessionStorage.setItem(ARRIVE, '1'); } catch { /* the menus just appear */ }
-      // The button names the picked day at once, not when its page arrives; in both languages
-      // like the server's both() (lang.go).
-      const { shortEn: en, shortDe: de } = link.dataset;
-      document.getElementById('when-day').replaceChildren(...(en === de ? [en] : [['en', en], ['de', de]].map(([lang, text]) =>
-        Object.assign(document.createElement('span'), { lang, textContent: text }))));
-      document.querySelector('.cal [aria-current="page"]')?.removeAttribute('aria-current');
-      link.setAttribute('aria-current', 'page');
-      root.classList.add('loading', 'waiting');
-      window.scrollTo(0, 0);
-      location.assign(link.href);
+      return;
+    }
+    reachable(link).then((ok) => {
+      if (ok) openDay(link);
+      else offerDay(link, false);
+    });
+  });
+
+  function openDay(link) {
+    const closed = showPicker(false);
+    // The button names the picked day at once, in both languages like the server's both()
+    // (lang.go). Should the day not come, the button and the calendar go back.
+    const whenDay = document.getElementById('when-day');
+    const label = [...whenDay.childNodes];
+    const current = document.querySelector('.cal [aria-current="page"]');
+    const { shortEn: en, shortDe: de } = link.dataset;
+    whenDay.replaceChildren(...(en === de ? [en] : [['en', en], ['de', de]].map(([lang, text]) =>
+      Object.assign(document.createElement('span'), { lang, textContent: text }))));
+    current?.removeAttribute('aria-current');
+    link.setAttribute('aria-current', 'page');
+    switchDay(link.href, true, closed, () => {
+      whenDay.replaceChildren(...label);
+      link.removeAttribute('aria-current');
+      current?.setAttribute('aria-current', 'page');
+      offerDay(link, false);
     });
   }
-  // Back to this page from the next one, browsers may show it as it was left: placeholders.
-  window.addEventListener('pageshow', (e) => {
-    if (e.persisted) root.classList.remove('loading', 'waiting');
-  });
+
+  // ---------- switching days in place ----------
+  //
+  // Another day replaces the menus on this page rather than loading a new one, so the picker
+  // closes smoothly and nothing else on the page moves. The day's page is fetched (through
+  // sw.js, so a saved day comes at once, also offline) while the picker closes, and swapped in
+  // once both are done: the menus fade out, and the new day's rise into place. The placeholder
+  // cards show only if the day takes long enough to notice. The address changes too, so the
+  // back button and shared links work as before.
+  //
+  // If the day doesn't come within SWITCH_WAIT (iPhones in flight mode keep a request waiting
+  // instead of failing it), the menus shown stay. A page built for other CSS and JavaScript
+  // (after a deploy) is opened the usual way instead.
+
+  const SWITCH_WAIT = 8000;
+  const SLOW_SWITCH = 400;
+  let switching = null; // the switch under way, aborted by the next
+  const versionOf = (doc) => new URL(doc.querySelector('script[src*="/static/app.js"]')?.src || '/', location.href).searchParams.get('v');
+
+  async function switchDay(href, push, closed = Promise.resolve(), failed = () => {}) {
+    switching?.abort();
+    const controller = new AbortController();
+    switching = controller;
+    const giveUp = setTimeout(() => controller.abort(), SWITCH_WAIT);
+    const fade = grid.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 200, fill: 'forwards' });
+    const slow = setTimeout(() => {
+      root.classList.add('loading', 'waiting');
+      window.scrollTo(0, 0);
+    }, SLOW_SWITCH);
+    let html = '';
+    let url = href;
+    try {
+      const response = await fetch(href, { headers: { 'X-Mensaplan-Page': '1' }, signal: controller.signal });
+      if (!response.ok) throw new Error(`status ${response.status}`);
+      // Offline, sw.js answers a day it hasn't saved with the first saved one instead; here
+      // that counts as the day not coming, so the menus shown stay.
+      const asked = new URL(href, location.href).searchParams.get('day');
+      if (response.redirected && asked && new URL(response.url).searchParams.get('day') !== asked) throw new Error('not saved');
+      url = response.url;
+      html = await response.text();
+      await closed;
+    } catch {
+      if (switching !== controller) return; // a newer switch took over
+      switching = null;
+      clearTimeout(giveUp);
+      clearTimeout(slow);
+      fade.cancel();
+      root.classList.remove('loading', 'waiting');
+      failed();
+      return;
+    }
+    clearTimeout(giveUp);
+    clearTimeout(slow);
+    if (switching !== controller) return;
+    switching = null;
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    if (versionOf(doc) !== versionOf(document)) {
+      location.assign(url);
+      return;
+    }
+    const address = new URL(url);
+    if (push) history.pushState(null, '', address.pathname + address.search);
+    showDay(doc);
+    fade.cancel();
+    root.classList.remove('loading', 'waiting');
+    if (!reduceMotion.matches) {
+      grid.animate([{ opacity: 0, transform: 'translateY(10px)' }, { opacity: 1, transform: 'none' }],
+        { duration: 400, easing: 'cubic-bezier(0.2, 0, 0, 1)' });
+    }
+  }
+
+  // showDay puts the day of doc, a page from the server or sw.js, in place of the one shown.
+  function showDay(doc) {
+    // The day, and for a saved copy when it was saved and which days are saved (see sw.js).
+    for (const key of ['date', 'saved', 'savedDays']) {
+      if (doc.body.dataset[key] === undefined) delete body.dataset[key];
+      else body.dataset[key] = doc.body.dataset[key];
+    }
+    // The server's note ("No menus for Saturday …") and the notes this script wrote for the
+    // day before.
+    for (const note of document.querySelectorAll('main > p.notice:not([id])')) note.remove();
+    document.getElementById('new-menus').after(...doc.querySelectorAll('main > p.notice:not([id])'));
+    document.getElementById('new-menus').hidden = true;
+    offlineNotice.hidden = true;
+    grid.replaceChildren(...doc.getElementById('canteens').children);
+    const days = document.querySelector('.day-list');
+    const newDays = doc.querySelector('.day-list');
+    if (days && newDays) days.replaceWith(newDays);
+    document.getElementById('when-day').replaceWith(doc.getElementById('when-day'));
+    document.querySelector('.footer-inner > span').replaceWith(doc.querySelector('.footer-inner > span'));
+
+    cards = [...grid.querySelectorAll('.canteen')];
+    isToday = body.dataset.date === zurichDate();
+    searchText = buildSearchText();
+    dayLinks = [...document.querySelectorAll('[data-day-link]')];
+    state.meal = firstMeal();
+    showMealLabel();
+    if (new URLSearchParams(location.search).has('meal')) mealOnLinks();
+    showLanguage(); // the new elements' attributes
+    window.scrollTo(0, 0);
+    setShift(0);
+    setUpMenus();
+    lastLayout = '';
+    placeCards();
+    markCalendar();
+    if (!checkSaved()) saveDays();
+  }
+
+  // Back and forward go through the days switched to, the same way.
+  history.scrollRestoration = 'manual';
+  window.addEventListener('popstate', () => switchDay(location.href, false));
 
   // ---------- the top bar ----------
   //
@@ -1366,7 +1492,7 @@
   // only), so the page that shows that copy next doesn't check it again.
   const CHECKED = 'mp-checked';
   const dayOf = (link) => new URL(link.href).searchParams.get('day');
-  const dayLinks = [...document.querySelectorAll('[data-day-link]')];
+  let dayLinks = [...document.querySelectorAll('[data-day-link]')];
   const offlineNotice = document.getElementById('offline');
 
   function checkSaved() {
@@ -1423,6 +1549,37 @@
       timeZone: 'Europe/Zurich', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit',
     }).format(saved).replace(',', ''));
   }
+
+  // Offline, only the days the worker saved can open: any other would wait for a connection
+  // that isn't there (iPhones in flight mode don't fail such a request, they keep it waiting),
+  // with the placeholders up. So the picker greys them out when it opens offline, and a day
+  // picked offline opens only once the worker confirms it has it. A worker that doesn't answer
+  // in time (one from before this question existed) is trusted as before; no worker at all
+  // means no saved days.
+  function savedDaysNow() {
+    const answer = askWorker({ savedDays: true }).then((days) => (Array.isArray(days) ? days : []));
+    const unsure = new Promise((resolve) => setTimeout(resolve, 500, null));
+    return Promise.race([answer, unsure]);
+  }
+  function reachable(link) {
+    if (navigator.onLine !== false) return Promise.resolve(true);
+    return savedDaysNow().then((days) => days === null || days.includes(dayOf(link)));
+  }
+  function markOfflineDays() {
+    if (navigator.onLine !== false) return;
+    savedDaysNow().then((days) => {
+      if (days === null) return;
+      for (const link of dayLinks) {
+        if (link.getAttribute('aria-current') !== 'page' && !days.includes(dayOf(link))) offerDay(link, false);
+      }
+    });
+  }
+  window.addEventListener('offline', markOfflineDays);
+  // Back online, a page from the network offers every day again (a saved one waits for its
+  // check, see checkSaved).
+  window.addEventListener('online', () => {
+    if (!body.dataset.saved) for (const link of dayLinks) offerDay(link, true);
+  });
 
   // showSavedDays leaves only the saved days pickable; the others are greyed out in place, so
   // the weeks keep their shape.
@@ -1523,26 +1680,31 @@
   // Apply the saved settings while the placeholder cards are showing, then swap them for the
   // menus. This all happens before the browser draws again, so nothing visibly jumps.
 
+  // The settings applied to the day's menus: here, and for each day switched to (showDay).
+  function setUpMenus() {
+    showPrices();
+    for (const card of cards) {
+      card.querySelector('[data-favourite]').setAttribute('aria-pressed', String(settings.fav.includes(card.dataset.id)));
+    }
+    markStarred([...document.querySelectorAll('.dish')]);
+    for (const list of document.querySelectorAll('.dishes')) {
+      const label = Object.assign(document.createElement('li'), { className: 'over-budget', hidden: true });
+      setText(label, 'overBudget');
+      list.append(label);
+    }
+    sortAllDishes();
+    if (settings.openAll === true) openAll(true);
+    showDistances();
+    refreshStatus();
+    apply();
+  }
+
   showLanguage();
   labelSelects();
-  showPrices();
   showSettingsSheet();
   showAppSetting();
   showMealLabel();
-  for (const card of cards) {
-    card.querySelector('[data-favourite]').setAttribute('aria-pressed', String(settings.fav.includes(card.dataset.id)));
-  }
-  const allDishes = [...document.querySelectorAll('.dish')];
-  markStarred(allDishes);
-  for (const list of document.querySelectorAll('.dishes')) {
-    const label = Object.assign(document.createElement('li'), { className: 'over-budget', hidden: true });
-    setText(label, 'overBudget');
-    list.append(label);
-  }
-  sortAllDishes();
-  if (settings.openAll === true) openAll(true);
-  refreshStatus();
-  apply();
+  setUpMenus();
   root.classList.remove('loading');
   lastLayout = '';
   placeCards(); // again, now that the cards can be measured
