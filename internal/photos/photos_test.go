@@ -257,3 +257,85 @@ func TestBudget(t *testing.T) {
 		t.Fatalf("got %d, want 3", n)
 	}
 }
+
+// zeroWidthJPEG is a valid JPEG whose header says it is 0 pixels wide. Go decodes it without
+// an error, as an empty image.
+func zeroWidthJPEG(t *testing.T) []byte {
+	var buf bytes.Buffer
+	if err := jpeg.Encode(&buf, image.NewRGBA(image.Rect(0, 0, 16, 16)), nil); err != nil {
+		t.Fatal(err)
+	}
+	b := buf.Bytes()
+	sof := bytes.Index(b, []byte{0xff, 0xc0}) // start of frame: length, precision, height, width
+	if sof < 0 {
+		t.Fatal("no SOF0 marker")
+	}
+	b[sof+7], b[sof+8] = 0, 0
+	return b
+}
+
+// freed reports whether no download is running and no download slot is taken.
+func freed(h *Handler) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return len(h.inFlight) == 0 && len(h.slots) == 0
+}
+
+// An image without pixels is refused, and doesn't keep its download slot.
+func TestImageWithoutPixels(t *testing.T) {
+	img := zeroWidthJPEG(t)
+	source := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write(img) }))
+	defer source.Close()
+	var logs bytes.Buffer
+	h := &Handler{Dir: t.TempDir(), HTTP: source.Client(), Allowed: []string{source.URL},
+		Lookup: func(string) (string, bool) { return source.URL + "/empty", true },
+		Log:    slog.New(slog.NewTextHandler(&logs, nil))}
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, photoRequest("ab12.jpg"))
+	if rec.Code != http.StatusBadGateway {
+		t.Errorf("status %d, want %d", rec.Code, http.StatusBadGateway)
+	}
+	if !strings.Contains(logs.String(), "has no pixels") {
+		t.Errorf("not refused for having no pixels; log: %s", logs.String())
+	}
+	if !freed(h) {
+		t.Error("the download still holds its slot")
+	}
+}
+
+// A panic during a download (a bug in a decoder, say) fails that photo only: its slot is given
+// back, and the requests for it are answered.
+func TestPanicFreesSlot(t *testing.T) {
+	h := &Handler{Dir: t.TempDir(), Allowed: []string{"https://photos.test/"},
+		HTTP:   &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) { panic("decoder bug") })},
+		Lookup: func(key string) (string, bool) { return "https://photos.test/" + key, true }}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for _, key := range []string{"a1", "a2", "a3", "a4", "a5", "a6", "a1"} { // more than maxDownloads
+			rec := httptest.NewRecorder()
+			h.ServeHTTP(rec, photoRequest(key+".jpg"))
+			if rec.Code != http.StatusBadGateway {
+				t.Errorf("%s: status %d, want %d", key, rec.Code, http.StatusBadGateway)
+			}
+		}
+	}()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("requests still waiting after 5 s: slots were not given back")
+	}
+	if !freed(h) {
+		t.Error("a download still holds its slot")
+	}
+}
+
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+func photoRequest(file string) *http.Request {
+	r := httptest.NewRequest(http.MethodGet, "/photos/"+file, nil)
+	r.SetPathValue("file", file)
+	return r
+}

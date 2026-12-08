@@ -177,7 +177,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 // fetchOnce makes sure each photo is downloaded once at a time, and at most maxDownloads
 // photos in total.
-func (h *Handler) fetchOnce(url, key string) error {
+func (h *Handler) fetchOnce(url, key string) (err error) {
 	h.mu.Lock()
 	if h.inFlight == nil {
 		h.inFlight = map[string]*download{}
@@ -198,30 +198,38 @@ func (h *Handler) fetchOnce(url, key string) error {
 	slots := h.slots
 	h.mu.Unlock()
 
+	// Whatever happens below, even a panic while decoding a broken image, the requests waiting
+	// for this photo are let go, and the download counts as failed or done.
+	defer func() {
+		if p := recover(); p != nil {
+			d.err = fmt.Errorf("photo %s: %v", url, p)
+		}
+		failed := d.err != nil && !errors.Is(d.err, errNotAPhoto)
+		h.mu.Lock()
+		delete(h.inFlight, key)
+		if failed {
+			if h.failed == nil {
+				h.failed = map[string]time.Time{}
+			}
+			h.failed[key] = time.Now()
+		} else {
+			delete(h.failed, key)
+		}
+		h.mu.Unlock()
+		close(d.done)
+		// Logged here, once per download: the requests waiting for it and those turned away
+		// until retryAfter has passed would only repeat it.
+		if failed && h.Log != nil {
+			h.Log.Error("photo download failed", "key", key, "url", url, "err", d.err)
+		}
+		err = d.err
+	}()
+
 	// Another request may have finished this photo between our caller's check and now.
 	if _, err := os.Stat(filepath.Join(h.Dir, key+".jpg")); err != nil {
 		slots <- struct{}{}
+		defer func() { <-slots }() // runs first, also after a panic
 		d.err = h.fetch(url, key)
-		<-slots
-	}
-
-	failed := d.err != nil && !errors.Is(d.err, errNotAPhoto)
-	h.mu.Lock()
-	delete(h.inFlight, key)
-	if failed {
-		if h.failed == nil {
-			h.failed = map[string]time.Time{}
-		}
-		h.failed[key] = time.Now()
-	} else {
-		delete(h.failed, key)
-	}
-	h.mu.Unlock()
-	close(d.done)
-	// Logged here, once per download: the requests waiting for it and those turned away until
-	// retryAfter has passed would only repeat it.
-	if failed && h.Log != nil {
-		h.Log.Error("photo download failed", "key", key, "url", url, "err", d.err)
 	}
 	return d.err
 }
@@ -272,6 +280,9 @@ func (h *Handler) fetch(url, key string) error {
 	if err != nil {
 		return fmt.Errorf("photo %s: %w", url, err)
 	}
+	if config.Width <= 0 || config.Height <= 0 {
+		return fmt.Errorf("photo %s: %dx%d has no pixels", url, config.Width, config.Height)
+	}
 	pixels := config.Width * config.Height
 	if pixels > maxPixels {
 		return fmt.Errorf("photo %s: %dx%d is too large", url, config.Width, config.Height)
@@ -291,6 +302,11 @@ func (h *Handler) fetch(url, key string) error {
 	}
 
 	b := src.Bounds()
+	// The header may promise pixels the data doesn't have (Go can't read a JPEG whose height
+	// comes later in the file, and decodes it as 0 rows).
+	if b.Dx() <= 0 || b.Dy() <= 0 {
+		return fmt.Errorf("photo %s: %dx%d has no pixels", url, b.Dx(), b.Dy())
+	}
 	side := min(b.Dx(), b.Dy())
 	if side < minSide && hasPrefix(url, h.LogoSources) {
 		return errNotAPhoto
