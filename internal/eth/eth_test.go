@@ -8,6 +8,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"mensaplan/internal/menu"
 )
 
 // The testdata files are real API responses for the week of 2026-10-12.
@@ -47,6 +49,13 @@ func TestMenus(t *testing.T) {
 	}
 	if len(day.Dinner.Dishes) != 4 {
 		t.Errorf("got %d dinner dishes, want 4", len(day.Dinner.Dishes))
+	}
+	// Each dish carries its counter; the evening counters lose their "ABEND".
+	if first.Line != menu.Same("STREET") {
+		t.Errorf("first lunch dish's line: %+v", first.Line)
+	}
+	if len(day.Dinner.Dishes) > 0 && day.Dinner.Dishes[0].Line != menu.Same("STREET") {
+		t.Errorf("first dinner dish's line: %+v, want STREET without ABEND", day.Dinner.Dishes[0].Line)
 	}
 	if _, ok := menus[9]["2026-10-17"]; ok {
 		t.Error("Saturday should have no menu")
@@ -126,5 +135,14 @@ func TestRedirectElsewhereRefused(t *testing.T) {
 	}
 	if n := otherHits.Load(); n != 0 {
 		t.Errorf("the other address got %d requests", n)
+	}
+}
+
+func TestLineName(t *testing.T) {
+	if got := lineName("SOUP OF THE DAY", "TAGESSUPPE"); got != (menu.Text{EN: "SOUP OF THE DAY", DE: "TAGESSUPPE"}) {
+		t.Errorf("translated line: %+v", got)
+	}
+	if got := lineName("", " Tofu Cashew Bowl"); got != menu.Same("Tofu Cashew Bowl") {
+		t.Errorf("German only: %+v", got)
 	}
 }

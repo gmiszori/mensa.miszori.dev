@@ -178,3 +178,27 @@ func TestUnreadableDay(t *testing.T) {
 		t.Errorf("German text missing: %q", p.Notice)
 	}
 }
+
+// A dish's counter shows after its name, unless the name already says it.
+func TestLineLabel(t *testing.T) {
+	for _, c := range []struct {
+		name, line menu.Text
+		want       string
+	}{
+		{menu.Same("Gemüse Eintopf"), menu.Same("garden"), `<span class="dish-line">garden</span>`},
+		{menu.Same("Poly-Bowls"), menu.Same("POLY-BOWLS"), ``},
+		{menu.Same("Tagessuppe: Kürbis"), menu.Same("Tagessuppe"), ``},
+		{menu.Same("Hot & Cold Buffet"), menu.Same("Hot & Cold 100g"), `<span class="dish-line">Hot &amp; Cold 100g</span>`},
+		{menu.Same("White Chili"), menu.Same("Hit"), `<span class="dish-line">Hit</span>`},
+		{menu.Same("Curry"), menu.Text{}, ``},
+		// Hidden in one language only.
+		{menu.Text{EN: "Soup of the day", DE: "Kürbissuppe"}, menu.Text{EN: "SOUP OF THE DAY", DE: "TAGESSUPPE"},
+			`<span class="dish-line" lang="de">TAGESSUPPE</span>`},
+		{menu.Text{EN: "Pumpkin soup", DE: "Kürbissuppe"}, menu.Text{EN: "SOUP OF THE DAY", DE: "TAGESSUPPE"},
+			`<span class="dish-line" lang="en">SOUP OF THE DAY</span><span class="dish-line" lang="de">TAGESSUPPE</span>`},
+	} {
+		if got := string(lineLabel(menu.Dish{Name: c.name, Line: c.line})); got != c.want {
+			t.Errorf("%v at %v: %s, want %s", c.name, c.line, got, c.want)
+		}
+	}
+}

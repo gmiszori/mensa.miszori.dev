@@ -116,7 +116,8 @@ type mealTime struct {
 	From  string `json:"time-from"`
 	To    string `json:"time-to"`
 	Lines []struct {
-		Meal *meal `json:"meal"`
+		Name string `json:"name"` // the counter: "STREET", "HOME", "The Chef", ...
+		Meal *meal  `json:"meal"`
 	} `json:"line-array"`
 }
 
@@ -284,10 +285,12 @@ func mealTimesOn(r *rota, date time.Time) []mealTime {
 // buildDay turns one facility's English and German rota into the menu of one date.
 func buildDay(en, de *rota, date time.Time) menu.Day {
 	germanByLine := map[int]*meal{}
+	germanLines := map[int]string{}
 	for _, mt := range mealTimesOn(de, date) {
 		for _, line := range mt.Lines {
 			if line.Meal != nil {
 				germanByLine[line.Meal.LineID] = line.Meal
+				germanLines[line.Meal.LineID] = line.Name
 			}
 		}
 	}
@@ -307,11 +310,25 @@ func buildDay(en, de *rota, date time.Time) menu.Day {
 				continue
 			}
 			if dish, ok := toDish(line.Meal, germanByLine[line.Meal.LineID], untranslated); ok {
+				dish.Line = lineName(line.Name, germanLines[line.Meal.LineID])
 				target.Dishes = append(target.Dishes, dish)
 			}
 		}
 	}
 	return day
+}
+
+// lineName is the name of a counter in both languages. Most counters have one name for both;
+// a few are translated ("SOUP OF THE DAY", "TAGESSUPPE").
+func lineName(en, de string) menu.Text {
+	t := menu.Text{EN: menu.LineName(en), DE: menu.LineName(de)}
+	if t.EN == "" {
+		t.EN = t.DE
+	}
+	if t.DE == "" {
+		t.DE = t.EN
+	}
+	return t
 }
 
 // placeholderNames finds English names that ETH's translation reuses for several different

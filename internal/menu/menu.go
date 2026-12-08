@@ -27,6 +27,7 @@ type Meal struct {
 type Dish struct {
 	Name        Text       `json:"name"`
 	Description Text       `json:"description"`
+	Line        Text       `json:"line,omitzero"`       // the counter it is served at, e.g. "STREET" or "garden"; empty if unknown
 	Diet        string     `json:"diet,omitempty"`      // vegan, vegetarian, meat, fish, or "" when unknown
 	Allergens   []string   `json:"allergens,omitempty"` // ids from the Allergens list
 	Prices      Prices     `json:"prices"`

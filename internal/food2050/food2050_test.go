@@ -2,6 +2,7 @@ package food2050
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
@@ -63,6 +64,17 @@ func TestWeekAndPrices(t *testing.T) {
 			}
 			if first[0].DetailURL == "" {
 				t.Error("missing detail URL")
+			}
+			// Each dish carries its counter, mostly written as a reference to an earlier copy.
+			if dish.Line != menu.Same("garden") {
+				t.Errorf("first dish's line: %+v", dish.Line)
+			}
+			for date, items := range days {
+				for _, it := range items {
+					if l := it.Dish.Line.DE; l != "garden" && l != "pure asia" && l != "butcher" {
+						t.Errorf("%s, %s: line %q", date, it.Dish.Name.DE, l)
+					}
+				}
 			}
 			sunday := monday.AddDate(0, 0, 6).Format(time.DateOnly)
 			for date := range days {
@@ -258,5 +270,16 @@ func TestUncompressed(t *testing.T) {
 	}
 	if encoding != "identity" {
 		t.Errorf("Accept-Encoding %q, want identity", encoding)
+	}
+}
+
+// A category the page data can't resolve leaves the dish without a line, not without the dish.
+func TestUnreadableCategory(t *testing.T) {
+	var it menuItem
+	if err := json.Unmarshal([]byte(`{"id":"x","category":"$99:gone","served":{"name":"Curry"}}`), &it); err != nil {
+		t.Fatal(err)
+	}
+	if it.Category.Name != "" || it.recipe() == nil {
+		t.Errorf("got %+v", it)
 	}
 }

@@ -21,6 +21,22 @@ func TestTidyName(t *testing.T) {
 	}
 }
 
+func TestLineName(t *testing.T) {
+	for in, want := range map[string]string{
+		"STREET ABEND":          "STREET",
+		"garden am Abend":       "garden",
+		"Classic Vegan Abend":   "Classic Vegan",
+		"Yin `n` Yang      Bar": "Yin `n` Yang Bar",
+		" Tofu Cashew Bowl":     "Tofu Cashew Bowl",
+		"Abendkarte":            "Abendkarte",
+		"POLY-BOWLS":            "POLY-BOWLS",
+	} {
+		if got := LineName(in); got != want {
+			t.Errorf("LineName(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
 func TestAllergenSet(t *testing.T) {
 	got := AllergenSet([]string{"milk, lactose", "gluten wheat", "soybeans", "almond", "histamine", "milk"})
 	want := []string{"gluten", "soy", "milk", "nuts"}

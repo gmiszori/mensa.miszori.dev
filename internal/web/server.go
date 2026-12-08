@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"html"
 	"html/template"
 	"io/fs"
 	"log/slog"
@@ -18,6 +19,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	"mensaplan/internal/catalog"
 	"mensaplan/internal/menu"
@@ -181,6 +183,7 @@ type mealView struct {
 type dishView struct {
 	NameEN, NameDE               string // for app.js to recognise starred dishes
 	Name, Description, DietLabel template.HTML
+	Line                         template.HTML // the counter's label, see lineLabel; "" for none
 	Diet                         string
 	Allergens                    template.HTML // display names, comma separated
 	AllergenIDs                  string        // space separated, for app.js to hide dishes
@@ -319,6 +322,7 @@ func (s *Server) canteenView(c catalog.Canteen, day menu.Day) canteenView {
 				NameDE:      d.Name.In("de"),
 				Name:        both(d.Name.In("en"), d.Name.In("de")),
 				Description: both(d.Description.In("en"), d.Description.In("de")),
+				Line:        lineLabel(d),
 				Diet:        d.Diet,
 				DietLabel:   both(dietNames["en"][d.Diet], dietNames["de"][d.Diet]),
 				Allergens:   both(strings.Join(en, ", "), strings.Join(de, ", ")),
@@ -447,4 +451,43 @@ func nutrients(n menu.Nutrients) string {
 		}
 	}
 	return strings.Join(parts, " ")
+}
+
+// lineLabel is the label of the counter a dish is served at, shown after its name. A label
+// the dish's name already contains, such as "Pasta" on "Pasta Arrabbiata", is left out, in
+// each language on its own.
+func lineLabel(d menu.Dish) template.HTML {
+	en, de := d.Line.In("en"), d.Line.In("de")
+	if repeats(en, d.Name.In("en")) {
+		en = ""
+	}
+	if repeats(de, d.Name.In("de")) {
+		de = ""
+	}
+	label := func(lang, text string) string {
+		if text == "" {
+			return ""
+		}
+		attr := ""
+		if lang != "" {
+			attr = ` lang="` + lang + `"`
+		}
+		return `<span class="dish-line"` + attr + `>` + html.EscapeString(text) + `</span>`
+	}
+	if en == de {
+		return template.HTML(label("", en))
+	}
+	return template.HTML(label("en", en) + label("de", de))
+}
+
+// repeats reports whether the words of line appear one after another in name, ignoring case
+// and punctuation: "Tagessuppe" repeats in "Tagessuppe: Kürbis", "Hit" does not in "White".
+func repeats(line, name string) bool {
+	words := func(s string) string {
+		return " " + strings.Join(strings.FieldsFunc(strings.ToLower(s), func(r rune) bool {
+			return !unicode.IsLetter(r) && !unicode.IsDigit(r)
+		}), " ") + " "
+	}
+	l := words(line)
+	return strings.TrimSpace(l) != "" && strings.Contains(words(name), l)
 }

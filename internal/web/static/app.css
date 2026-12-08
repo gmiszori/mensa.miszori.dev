@@ -236,6 +236,10 @@ details.expanded .thumb { display: none; }
 details.expanded .dish-row.has-photo { grid-template-columns: 1fr auto; }
 .dish-name { font-weight: 600; line-height: 1.35; }
 .dish-name .starred-mark { display: none; }
+/* The counter a dish is served at ("STREET", "garden"), after its name: thin capitals that
+   stay out of the name's way. It wraps as a whole, never in the middle. */
+.dish-line { margin-left: 0.3em; font-family: var(--font-mono); font-size: 0.68rem; font-weight: 300;
+  letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-sub); white-space: nowrap; }
 .dish[data-starred] .starred-mark { display: inline; }
 .dish-name, .dish-desc { min-width: 0; }
 /* The description runs under the name and the diet tag under the price. A closed dish shows

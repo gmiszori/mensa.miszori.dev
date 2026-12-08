@@ -1,6 +1,7 @@
 package menu
 
 import (
+	"regexp"
 	"strings"
 	"unicode"
 )
@@ -67,6 +68,16 @@ func AllergenSet(names []string) []string {
 // CleanText collapses runs of whitespace and trims the ends.
 func CleanText(s string) string {
 	return strings.Join(strings.Fields(s), " ")
+}
+
+// dinnerSuffix is how sources mark a counter's evening service: "STREET ABEND",
+// "garden am Abend". Dishes already show under dinner, so the suffix says nothing more.
+var dinnerSuffix = regexp.MustCompile(`(?i)\s+(am\s+)?abend$`)
+
+// LineName tidies the name of the counter a dish is served at: whitespace collapsed and the
+// dinner suffix dropped. The case is left as the source wrote it; the page shows it in capitals.
+func LineName(s string) string {
+	return dinnerSuffix.ReplaceAllString(CleanText(s), "")
 }
 
 // smallWords stay lowercase inside a title, e.g. "Pasta with Red Pesto".

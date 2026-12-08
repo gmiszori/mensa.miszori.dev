@@ -112,6 +112,7 @@ func (c *Client) Week(ctx context.Context, pageURL string, day time.Time) (map[s
 			}
 			seen[it.ID] = true
 			if dish, ok := it.recipe().toDish(); ok {
+				dish.Line = menu.Same(menu.LineName(it.Category.Name))
 				result[date] = append(result[date], Item{Dish: dish, DetailURL: it.DetailURL})
 			}
 		}
@@ -193,10 +194,11 @@ type weekDay struct {
 }
 
 type menuItem struct {
-	ID        string `json:"id"`
-	DetailURL string `json:"detailUrl"`
-	Served    *dish  `json:"served"` // since December 2026
-	Dish      *dish  `json:"dish"`   // before
+	ID        string   `json:"id"`
+	DetailURL string   `json:"detailUrl"`
+	Served    *dish    `json:"served"` // since December 2026
+	Dish      *dish    `json:"dish"`   // before
+	Category  category `json:"category"`
 	Prices    []struct {
 		Amount   string `json:"amount"` // a string, e.g. "9" or "7.50"
 		Currency string `json:"currency"`
@@ -204,6 +206,23 @@ type menuItem struct {
 			Name string `json:"name"` // "Studierende", "Mitarbeitende", "Externe"
 		} `json:"priceCategory"`
 	} `json:"prices"`
+}
+
+// category is the counter a dish is served at ("garden", "butcher", "voll anders"). Anything
+// other than an object, such as a reference the page data couldn't resolve, is read as no
+// category, so the dish is still shown.
+type category struct {
+	Name string
+}
+
+func (c *category) UnmarshalJSON(b []byte) error {
+	var v struct {
+		Name string `json:"name"`
+	}
+	if json.Unmarshal(b, &v) == nil {
+		c.Name = v.Name
+	}
+	return nil
 }
 
 type dish struct {

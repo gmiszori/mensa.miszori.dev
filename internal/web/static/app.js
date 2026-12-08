@@ -129,7 +129,7 @@
     return spans.length ? [...spans].map((span) => span.textContent).join(' ') : el.textContent;
   };
   const searchText = new Map([...document.querySelectorAll('.dish')].map((dish) => [dish,
-    fold(`${bothLanguages(dish.querySelector('.dish-name'))} ${bothLanguages(dish.querySelector('.dish-desc'))}`)]));
+    fold(`${bothLanguages(dish.querySelector('.name-text'))} ${bothLanguages(dish.querySelector('.dish-desc'))}`)]));
 
   // No campus selected in the settings means all campuses.
   const campusMatches = (campus) => settings.campuses.length === 0 || settings.campuses.includes(campus);
