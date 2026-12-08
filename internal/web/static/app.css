@@ -370,9 +370,12 @@ details.expanded .dish-row.has-photo { grid-template-columns: 1fr auto; }
 .empty { color: var(--text-sub); padding: 24px 0; text-align: center; }
 /* ---------- Placeholder cards while app.js applies the settings (see boot.js) ---------- */
 /* The menus wait hidden (.loading) until they are sorted by the settings; the placeholders show
-   only once that takes long enough to notice (.waiting, after 400 ms). */
+   only once that takes long enough to notice (.waiting, after 400 ms), or at once after picking
+   another day (see boot.js). They fade in. */
 .skeletons { display: none; }
-html.loading.waiting .skeletons { display: grid; }
+html.loading.waiting .skeletons { display: grid; animation: fade-in 0.2s ease-out; }
+html[data-arrive].loading .skeletons { animation: none; } /* already shown on the page before */
+@keyframes fade-in { from { opacity: 0; } }
 html.loading #canteens, html.loading #no-results,
 html.loading #starred-hits, html.loading #hidden-count { display: none; }
 /* Spaced like the canteens. */

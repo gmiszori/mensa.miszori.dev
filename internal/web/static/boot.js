@@ -31,11 +31,13 @@
   // So does the footer, unless the visitor removed it.
   if (settings.noFooter === true) root.dataset.noFooter = '';
   root.classList.add('loading');
-  // Opened by picking a day (see app.js): the menus rise into place out of the placeholders.
+  // Opened by picking a day (see app.js): the placeholders show at once, as they did on the
+  // page before, and the menus rise into place out of them.
   try {
     if (sessionStorage.getItem('mp-arrive')) {
       sessionStorage.removeItem('mp-arrive');
       root.dataset.arrive = '';
+      root.classList.add('waiting');
     }
   } catch { /* storage unavailable: they just appear */ }
   setTimeout(() => root.classList.add('waiting'), 400);

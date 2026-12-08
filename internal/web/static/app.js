@@ -872,28 +872,28 @@
     });
   }
 
-  // Picking another day: the picker closes, then the day's page loads, and its menus rise into
-  // place (html[data-arrive], see app.css). Its address is opened once the picker is closed, so
-  // a quick answer doesn't cut that short. Only when the page takes long enough to notice do the
-  // menus here turn into the placeholder cards (see boot.js), which that page shows too until
-  // its menus are ready.
+  // Picking another day: the picker closes while the day's page loads, and the menus here fade
+  // into the placeholder cards at once. That page opens with the same cards (see boot.js), and
+  // its menus rise into place out of them (html[data-arrive], see app.css).
   const ARRIVE = 'mp-arrive';
-  const WAITING = 400;
   for (const link of document.querySelectorAll('.cal [data-day-link]')) {
     link.addEventListener('click', (e) => {
       if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return; // a new tab
       e.preventDefault();
       if (link.classList.contains('unsaved')) return;
-      const closed = showPicker(false);
+      showPicker(false);
       if (link.getAttribute('aria-current') === 'page') return;
       try { sessionStorage.setItem(ARRIVE, '1'); } catch { /* the menus just appear */ }
-      closed.then(() => {
-        location.assign(link.href);
-        setTimeout(() => {
-          root.classList.add('loading', 'waiting');
-          window.scrollTo(0, 0);
-        }, WAITING);
-      });
+      // The button names the picked day at once, not when its page arrives; in both languages
+      // like the server's both() (lang.go).
+      const { shortEn: en, shortDe: de } = link.dataset;
+      document.getElementById('when-day').replaceChildren(...(en === de ? [en] : [['en', en], ['de', de]].map(([lang, text]) =>
+        Object.assign(document.createElement('span'), { lang, textContent: text }))));
+      document.querySelector('.cal [aria-current="page"]')?.removeAttribute('aria-current');
+      link.setAttribute('aria-current', 'page');
+      root.classList.add('loading', 'waiting');
+      window.scrollTo(0, 0);
+      location.assign(link.href);
     });
   }
   // Back to this page from the next one, browsers may show it as it was left: placeholders.
@@ -904,10 +904,9 @@
   // ---------- the top bar ----------
   //
   // The bar follows the page: scrolling down pushes it up and out of the screen by as much as
-  // the page moves, scrolling up pulls it back in the same way, like Safari's own bars. When
-  // the scrolling stops with the bar partly out, it slides the rest of the way, in or out,
-  // whichever is nearer. It is all the way in at the top of the page and while the search has
-  // the keyboard, and keeps still while a dish opens (that scrolls the page itself).
+  // the page moves, scrolling up pulls it back in the same way. Where the scrolling stops, it
+  // stays, partly out if need be. It is all the way in at the top of the page and while the
+  // search has the keyboard, and keeps still while a dish opens (that scrolls the page itself).
 
   const clampedY = () => {
     // The bounce past either end on iPhones scrolls too; it counts as being at that end.
@@ -916,8 +915,6 @@
   };
   let lastY = clampedY();
   let shift = 0; // how far the bar is pushed up, from 0 to its height
-  let settleTimer = 0;
-  let settling = 0;
 
   // Moves the bar, and tells what sticks under it how much of the window's top it still
   // covers (--bar-offset, see app.css).
@@ -927,30 +924,11 @@
     root.style.setProperty('--bar-offset', `${topbar.offsetHeight - px}px`);
   }
 
-  // Slides the bar to target (0 or its height), eased, frame by frame like the scrolling.
-  function slideBar(target) {
-    cancelAnimationFrame(settling);
-    if (reduceMotion.matches || shift === target) {
-      setShift(target);
-      return;
-    }
-    const from = shift;
-    const begin = performance.now();
-    const step = (now) => {
-      const t = Math.min(1, (now - begin) / 220);
-      setShift(from + (target - from) * (1 - (1 - t) ** 3));
-      if (t < 1) settling = requestAnimationFrame(step);
-    };
-    settling = requestAnimationFrame(step);
-  }
-
   window.addEventListener('scroll', () => {
     const y = clampedY();
     const dy = y - lastY;
     lastY = y;
     if (animating) return;
-    cancelAnimationFrame(settling);
-    clearTimeout(settleTimer);
     if (document.activeElement === searchInput) {
       setShift(0);
       return;
@@ -958,7 +936,6 @@
     // Never further out than the page has scrolled, so it is all the way in at the top.
     const h = topbar.offsetHeight;
     setShift(Math.min(Math.max(shift + dy, 0), h, y));
-    settleTimer = setTimeout(() => slideBar(shift > h / 2 && y >= h ? h : 0), 150);
   }, { passive: true });
 
   new ResizeObserver(() => setShift(Math.min(shift, topbar.offsetHeight))).observe(topbar);

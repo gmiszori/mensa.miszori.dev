@@ -171,6 +171,7 @@ type calendarDay struct {
 	Date     string        // YYYY-MM-DD
 	Day      int           // the day of the month
 	Name     template.HTML // e.g. "Tuesday 8 December", for screen readers
+	Short    [2]string     // "Tue 8" and "Di 8", for the picker's button the moment it is picked
 	Link     bool          // has menus
 	Selected bool          // the day shown
 }
@@ -561,7 +562,8 @@ func buildCalendar(dates []string, selected string, zone *time.Location) calenda
 			key := day.Format(time.DateOnly)
 			week[i] = calendarDay{
 				Date: key, Day: day.Day(), Name: both(longDay("en", day), longDay("de", day)),
-				Link: has[key], Selected: key == selected,
+				Short: [2]string{shortDay("en", day), shortDay("de", day)},
+				Link:  has[key], Selected: key == selected,
 			}
 		}
 		c.Weeks = append(c.Weeks, week)

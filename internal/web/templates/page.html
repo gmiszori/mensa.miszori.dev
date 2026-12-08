@@ -78,6 +78,37 @@
   </div>
 </header>
 
+<!-- The day and meal picker floats in the screen's bottom right corner, above the iPhone's home
+     bar, and stays there while scrolling. Opening it, the button grows into the panel. It comes
+     right after the top bar, so it shows as soon as the page starts arriving. -->
+<div class="when-dock" id="when-dock">
+  <div class="when">
+    <button class="when-button" type="button" id="when" aria-expanded="false" aria-controls="when-panel" aria-label="{{call .T "day"}}, {{call .T "meal"}}" data-i18n="aria-label:dayMeal">
+      <svg><use href="#i-calendar"/></svg><span><span id="when-day">{{.DayLabel}}</span> · <span data-meal-label="lunch"{{if eq .Meal "dinner"}} hidden{{end}}>{{call .B "lunch"}}</span><span data-meal-label="dinner"{{if ne .Meal "dinner"}} hidden{{end}}>{{call .B "dinner"}}</span></span>
+    </button>
+    <div class="when-panel" id="when-panel" tabindex="-1" hidden>
+      <div class="segmented" role="group" aria-label="{{call .T "meal"}}" data-i18n="aria-label:meal">
+        <button type="button" data-meal-button="lunch">{{call .B "lunch"}}</button>
+        <button type="button" data-meal-button="dinner">{{call .B "dinner"}}</button>
+      </div>
+      {{with .Calendar.Weeks}}
+      <!-- Whole weeks, Monday to Sunday. Days with menus are links; app.js marks today and the
+           days before it. sw.js compares this list between saved copies of a page. -->
+      <nav class="day-list" aria-label="{{call $.T "day"}}" data-i18n="aria-label:day">
+        <p class="cal-month">{{$.Calendar.Month}}</p>
+        <table class="cal">
+          <thead><tr>{{range $.Calendar.Weekdays}}<th scope="col"><span aria-hidden="true">{{.Initial}}</span><span class="sr-only">{{.Name}}</span></th>{{end}}</tr></thead>
+          <tbody>
+            {{range .}}<tr>{{range .}}<td data-date="{{.Date}}">{{if .Link}}<a href="/?day={{.Date}}" data-day-link data-short-en="{{index .Short 0}}" data-short-de="{{index .Short 1}}"{{if .Selected}} aria-current="page"{{end}}><span aria-hidden="true">{{.Day}}</span><span class="sr-only">{{.Name}}</span></a>{{else}}<span class="cal-off"><span aria-hidden="true">{{.Day}}</span><span class="sr-only">{{.Name}}</span></span>{{end}}</td>{{end}}</tr>
+            {{end}}
+          </tbody>
+        </table>
+      </nav>
+      {{end}}
+    </div>
+  </div>
+</div>
+
 <main class="container">
   <p class="notice offline" id="offline" hidden><svg aria-hidden="true"><use href="#i-wifi-off"/></svg><span id="offline-text"></span></p>
   <p class="notice" id="new-menus" hidden><a href="">{{call .B "newMenus"}}</a></p>
@@ -175,36 +206,6 @@
     <span class="endorse">by <a href="https://miszori.dev">miszori.dev</a><svg class="gm-tile" viewBox="0 0 64 64" aria-hidden="true"><path class="gm-bg" d="M14,0 h36 a14,14 0 0 1 14,14 v36 a14,14 0 0 1 -14,14 h-36 a14,14 0 0 1 -14,-14 v-36 a14,14 0 0 1 14,-14"/><path class="gm-letters" transform="translate(-0.0625 0.0625)" d="M21.4 42.3L21.4 42.3Q18.1 42.3 15.7 41Q13.4 39.7 12.1 37.4Q10.8 35.1 10.8 31.9L10.8 31.9Q10.8 28.9 12.1 26.5Q13.4 24.2 15.7 22.9Q18 21.6 21 21.6L21 21.6Q23.5 21.6 25.5 22.5Q27.4 23.4 28.7 24.9Q29.9 26.5 30.1 28.5L30.1 28.5L25.8 28.5Q25.5 26.9 24.2 25.9Q23 25 21.1 25L21.1 25Q19.3 25 18 25.8Q16.7 26.6 15.9 28.2Q15.2 29.7 15.2 31.9L15.2 31.9Q15.2 34.1 15.9 35.7Q16.7 37.3 18.1 38.1Q19.5 38.9 21.6 38.9L21.6 38.9Q23.2 38.9 24.4 38.5L24.4 38.5Q25.4 38.2 26 37.6L26 37.6L26 34.3L21.5 34.3L21.5 31L30.3 31L30.3 38.9Q28.7 40.6 26.5 41.4Q24.4 42.3 21.4 42.3ZM35.2 42L31.1 42L31.1 21.8L37.8 21.8L42.2 37L46.6 21.8L53.3 21.8L53.3 42L49.1 42L49.1 25.6L44.3 42L39.9 42L35.2 25.6L35.2 42Z"/></svg></span>
   </div>
 </footer>
-
-<!-- The day and meal picker floats in the screen's bottom right corner, above the iPhone's home
-     bar, and stays there while scrolling. Opening it, the button grows into the panel. -->
-<div class="when-dock" id="when-dock">
-  <div class="when">
-    <button class="when-button" type="button" id="when" aria-expanded="false" aria-controls="when-panel" aria-label="{{call .T "day"}}, {{call .T "meal"}}" data-i18n="aria-label:dayMeal">
-      <svg><use href="#i-calendar"/></svg><span>{{.DayLabel}} · <span data-meal-label="lunch"{{if eq .Meal "dinner"}} hidden{{end}}>{{call .B "lunch"}}</span><span data-meal-label="dinner"{{if ne .Meal "dinner"}} hidden{{end}}>{{call .B "dinner"}}</span></span>
-    </button>
-    <div class="when-panel" id="when-panel" tabindex="-1" hidden>
-      <div class="segmented" role="group" aria-label="{{call .T "meal"}}" data-i18n="aria-label:meal">
-        <button type="button" data-meal-button="lunch">{{call .B "lunch"}}</button>
-        <button type="button" data-meal-button="dinner">{{call .B "dinner"}}</button>
-      </div>
-      {{with .Calendar.Weeks}}
-      <!-- Whole weeks, Monday to Sunday. Days with menus are links; app.js marks today and the
-           days before it. sw.js compares this list between saved copies of a page. -->
-      <nav class="day-list" aria-label="{{call $.T "day"}}" data-i18n="aria-label:day">
-        <p class="cal-month">{{$.Calendar.Month}}</p>
-        <table class="cal">
-          <thead><tr>{{range $.Calendar.Weekdays}}<th scope="col"><span aria-hidden="true">{{.Initial}}</span><span class="sr-only">{{.Name}}</span></th>{{end}}</tr></thead>
-          <tbody>
-            {{range .}}<tr>{{range .}}<td data-date="{{.Date}}">{{if .Link}}<a href="/?day={{.Date}}" data-day-link{{if .Selected}} aria-current="page"{{end}}><span aria-hidden="true">{{.Day}}</span><span class="sr-only">{{.Name}}</span></a>{{else}}<span class="cal-off"><span aria-hidden="true">{{.Day}}</span><span class="sr-only">{{.Name}}</span></span>{{end}}</td>{{end}}</tr>
-            {{end}}
-          </tbody>
-        </table>
-      </nav>
-      {{end}}
-    </div>
-  </div>
-</div>
 
 <dialog class="sheet" id="settings" aria-labelledby="settings-title" tabindex="-1" autofocus>
   <!-- The sheet has pages, like iOS Settings: the main one, and one for each setting with a
