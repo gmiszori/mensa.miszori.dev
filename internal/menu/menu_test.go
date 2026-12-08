@@ -133,3 +133,38 @@ func TestOpenOldFile(t *testing.T) {
 		t.Error("a newer file lost its cached details")
 	}
 }
+
+// An unreadable menus.json (cut short by a crash or a full disk, say) doesn't stop the server:
+// it is moved aside, and the store starts empty.
+func TestOpenUnreadableFile(t *testing.T) {
+	for name, content := range map[string]string{
+		"garbage":          "not json",
+		"cut short":        `{"version":1,"days":{"2026-12-07":{"a":{"lunch":`,
+		"negative version": `{"version":-1}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "menus.json")
+			if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			s, err := Open(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(s.Dates()) != 0 {
+				t.Errorf("dates %v, want none", s.Dates())
+			}
+			moved := s.Moved()
+			if kept, err := os.ReadFile(moved); err != nil || string(kept) != content {
+				t.Errorf("the unreadable file was not kept at %q: %v", moved, err)
+			}
+			if err := s.Save(); err != nil {
+				t.Fatal(err)
+			}
+			again, err := Open(path)
+			if err != nil || again.Moved() != "" {
+				t.Errorf("reopening the saved file: moved %q, err %v", again.Moved(), err)
+			}
+		})
+	}
+}

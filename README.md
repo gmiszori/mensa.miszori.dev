@@ -101,7 +101,9 @@ Browser ─► proxy ─► Caddy (HTTPS) ─► Mensaplan Zürich ◄───�
    JSON API. FOOD2050 has no API, so the program reads the data its pages embed for the
    browser. If a source is down, the menus it delivered earlier stay.
 2. **Storing.** Menus live in memory and are saved to `data/menus.json` after every refresh. A
-   few weeks of menus for ~35 canteens is well under a megabyte, so there is no database.
+   few weeks of menus for ~35 canteens is well under a megabyte, so there is no database. If the
+   file can't be read at start (cut short by a power cut, say), it is moved aside as
+   `menus.json.broken-<time>` and the next refresh fills the store again.
 3. **Showing.** Every page request renders the HTML from the stored menus, the same for every
    visitor, with every text in English and German. In the browser, `boot.js` sets the
    language (the saved one, else the browser's) and theme before anything is drawn. `app.js` then applies the other settings

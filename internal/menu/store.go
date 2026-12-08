@@ -3,6 +3,7 @@ package menu
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -23,6 +24,7 @@ type Store struct {
 	data   storeData
 	photos map[string]string // PhotoKey -> photo URL, for every dish in the store
 	empty  []string          // menu pages without dishes, "canteen/meal"; not saved, see SetEmpty
+	moved  string            // where Open moved an unreadable file, see Moved
 }
 
 // storeData is everything that gets written to the JSON file.
@@ -77,8 +79,20 @@ func Open(path string) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := json.Unmarshal(raw, &s.data); err != nil {
-		return nil, err
+	// The file is only a cache of what the sources publish, so an unreadable one (cut short by
+	// a crash or a full disk, say) is moved aside, and the store starts empty: the first
+	// refresh fills it again within a minute.
+	if err := json.Unmarshal(raw, &s.data); err != nil || s.data.Version < 0 {
+		moved := fmt.Sprintf("%s.broken-%d", path, time.Now().Unix())
+		if err := os.Rename(path, moved); err != nil {
+			return nil, err
+		}
+		fresh, err := Open(path)
+		if err != nil {
+			return nil, err
+		}
+		fresh.moved = moved
+		return fresh, nil
 	}
 	// A file from newer code (after a rollback) is used as it is: unknown fields are ignored.
 	for ; s.data.Version < storeVersion; s.data.Version++ {
@@ -246,8 +260,12 @@ func (s *Store) Prune(before string) {
 	}
 }
 
-// Save writes the store to its file. It writes a temporary file first and renames it, so a
-// crash never leaves a half-written file behind.
+// Moved returns where Open moved the store's file because it couldn't be read, or "" if it
+// read it.
+func (s *Store) Moved() string { return s.moved }
+
+// Save writes the store to its file. It writes a temporary file, makes sure it is on disk,
+// and renames it, so a crash or power cut never leaves a half-written file behind.
 func (s *Store) Save() error {
 	s.mu.RLock()
 	raw, err := json.Marshal(s.data)
@@ -259,8 +277,28 @@ func (s *Store) Save() error {
 		return err
 	}
 	tmp := s.path + ".tmp"
-	if err := os.WriteFile(tmp, raw, 0o644); err != nil {
+	f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o644)
+	if err != nil {
 		return err
 	}
-	return os.Rename(tmp, s.path)
+	_, err = f.Write(raw)
+	if err == nil {
+		err = f.Sync()
+	}
+	if closeErr := f.Close(); err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		return err
+	}
+	if err := os.Rename(tmp, s.path); err != nil {
+		return err
+	}
+	// Make the rename itself last. Some file systems can't sync a directory; the file is
+	// complete either way, so that is not an error.
+	if dir, err := os.Open(filepath.Dir(s.path)); err == nil {
+		_ = dir.Sync()
+		_ = dir.Close()
+	}
+	return nil
 }

@@ -82,6 +82,9 @@ func run(log *slog.Logger) error {
 	if err != nil {
 		return err
 	}
+	if moved := store.Moved(); moved != "" {
+		log.Error("menus.json could not be read: moved it aside and started without menus", "moved", moved)
+	}
 
 	client := &http.Client{Timeout: 30 * time.Second}
 	ethClient := eth.New(client, eth.BaseURL)
