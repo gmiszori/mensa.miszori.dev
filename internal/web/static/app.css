@@ -16,8 +16,7 @@
 
 /* ---------- Tokens (light first, dark overrides) ---------- */
 /* The brand's green: --green-mark stands on the page itself (the open dot), the
-   vivid green in light and its bright version in dark; --green-band is the tint behind a
-   starred dish, the brand's deep green in dark. */
+   vivid green in light and its bright version in dark. */
 :root {
   --bg: #ffffff;
   --text: #0a0a0a;
@@ -28,7 +27,6 @@
   --pill-bg: rgba(0, 0, 0, 0.04);
   --green-mark: #19c37d;
   --red-mark: #e5484d; /* the closed dot */
-  --green-band: #e3f8ee;
   --diet-vegan: #0b7a4b;
   --diet-vegan-bg: #e3f8ee;
   --diet-veggie: #5b6b0f;
@@ -58,7 +56,6 @@
     --pill-bg: rgba(255, 255, 255, 0.06);
     --green-mark: #3ddc97;
     --red-mark: #ff6369;
-    --green-band: #062e1f;
     --diet-vegan: #5ef0ac;
     --diet-vegan-bg: #0a3324;
     --diet-veggie: #d4ea80;
@@ -80,7 +77,6 @@
   --pill-bg: rgba(255, 255, 255, 0.06);
   --green-mark: #3ddc97;
   --red-mark: #ff6369;
-  --green-band: #062e1f;
   --diet-vegan: #5ef0ac;
   --diet-vegan-bg: #0a3324;
   --diet-veggie: #d4ea80;
@@ -212,14 +208,13 @@ button { cursor: pointer; }
 .dishes { list-style: none; }
 .dish { border-top: 1px solid var(--line); }
 .dish:first-child, .dish.first-shown { border-top: 0; }
-/* A starred dish's green band and an opened dish's photo reach past the text by --bleed: on
-   phones exactly to the screen's edges (the page's side margin), on wide screens a little into
-   the margin and the gap between the columns. Any more would let the page move sideways. */
+/* An opened dish has no divider above it: its large photo or details set it apart. */
+.dish:has(> details[open]) { border-top-color: transparent; }
+/* An opened dish's photo reaches past the text by --bleed: on phones exactly to the screen's
+   edges (the page's side margin), on wide screens a little into the margin and the gap between
+   the columns. Any more would let the page move sideways. */
 .canteen { --bleed: 16px; }
 @media (min-width: 900px) { .canteen { --bleed: 12px; } }
-/* A starred dish sits on a green band. */
-.dish[data-starred] { margin: 0 calc(-1 * var(--bleed)); padding: 0 var(--bleed); background: var(--green-band); }
-.dish.after-starred, .dish[data-starred] { border-top-color: transparent; }
 /* Off-budget dishes, when the visitor chose to see them below the others. */
 .over-budget { font-size: 0.8rem; font-weight: 600; color: var(--text-sub); padding: 14px 0 4px;
   border-top: 1px solid var(--line); }
@@ -281,7 +276,6 @@ details.expanded .dish-row.has-photo { grid-template-columns: 1fr auto; }
 .link { border: 0; background: none; padding: 4px 0; color: var(--text-muted); font-size: 0.85rem; font-weight: 600;
   text-decoration: underline; text-decoration-color: var(--border); text-decoration-thickness: 1px; text-underline-offset: 3px; }
 .link:hover { color: var(--text); }
-.chip.small { padding: 4px 11px; font-size: 0.8rem; }
 .dish-detail [data-star] { margin-left: auto; }
 .nutrition-wrap { overflow: hidden; }
 /* All values, listed like a food label on a soft panel. */
