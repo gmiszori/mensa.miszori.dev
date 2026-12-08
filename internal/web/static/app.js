@@ -42,8 +42,6 @@
       return s;
     },
   };
-  // On/off settings, saved as true or false.
-  const SWITCHES = ['open', 'near', 'search'];
 
   function readSettings() {
     let parsed = {};
@@ -398,17 +396,38 @@
     }
   }
 
-  // The list of starred dishes in the settings sheet, each a button that unstars it.
+  // The list of starred dishes in the settings sheet, each a row that unstars it.
   function showStarredList() {
     const group = document.querySelector('[data-setting="star"]');
-    group.querySelectorAll('button').forEach((chip) => chip.remove());
+    group.querySelectorAll('button').forEach((row) => row.remove());
     for (const name of settings.star) {
-      const chip = Object.assign(document.createElement('button'), { className: 'chip', type: 'button', value: name });
-      chip.setAttribute('aria-pressed', 'true');
-      chip.textContent = `${name} ✕`;
-      group.append(chip);
+      const row = Object.assign(document.createElement('button'), { className: 'choice', type: 'button', value: name });
+      row.append(name, Object.assign(document.createElement('span'), { className: 'remove-mark', textContent: '✕' }));
+      group.append(row);
     }
     group.querySelector('[data-none]').hidden = settings.star.length > 0;
+    showSummaries();
+  }
+
+  // The rows that open a list of choices show what is chosen: the names, in both languages,
+  // or for starred dishes how many there are.
+  function showSummaries() {
+    for (const el of document.querySelectorAll('#settings [data-summary]')) {
+      const key = el.dataset.summary;
+      if (key === 'star') {
+        if (settings.star.length > 0) el.textContent = String(settings.star.length);
+        else setText(el, 'none');
+        continue;
+      }
+      const chosen = [...document.querySelectorAll(`#settings [data-setting="${key}"] button[aria-pressed="true"]`)];
+      if (chosen.length === 0) {
+        setText(el, key === 'campuses' ? 'dietAll' : 'none'); // no campus chosen means all
+        continue;
+      }
+      el.replaceChildren(...['en', 'de'].map((lang) => Object.assign(document.createElement('span'), {
+        lang, textContent: chosen.map((b) => (b.querySelector(`[lang="${lang}"]`) || b).textContent.trim()).join(', '),
+      })));
+    }
   }
 
   // name is one of the dish's names; keys are all its names, so unstarring removes the entry
@@ -892,12 +911,14 @@
   const sheetIsCentred = window.matchMedia('(min-width: 700px)'); // see dialog.sheet in app.css
 
   // On phones a sheet slides up from the bottom; on wide screens it fades and grows in the
-  // middle. Closing plays the same backwards.
-  function animateSheet(sheet, opening) {
+  // middle. Closing plays the same backwards, from pulledBy pixels lower when the visitor
+  // pulled the sheet down to close it.
+  function animateSheet(sheet, opening, pulledBy = 0) {
     const hidden = sheetIsCentred.matches
       ? { opacity: 0, transform: 'scale(0.96)' }
       : { transform: 'translateY(100%)' };
-    const shown = sheetIsCentred.matches ? { opacity: 1, transform: 'none' } : { transform: 'none' };
+    const shown = sheetIsCentred.matches ? { opacity: 1, transform: 'none' }
+      : { transform: pulledBy ? `translateY(${pulledBy}px)` : 'none' };
     const options = { duration: opening ? 280 : 200, easing: opening ? 'cubic-bezier(0.2, 0, 0, 1)' : 'cubic-bezier(0.4, 0, 1, 1)', fill: 'forwards' };
     const frames = opening ? [hidden, shown] : [shown, hidden];
     const fade = opening ? [{ opacity: 0 }, { opacity: 1 }] : [{ opacity: 1 }, { opacity: 0 }];
@@ -916,11 +937,12 @@
   }
 
   const closingSheets = new Set();
-  async function closeSheet(sheet) {
+  async function closeSheet(sheet, pulledBy = 0) {
     if (closingSheets.has(sheet) || !sheet.open) return;
     closingSheets.add(sheet);
-    const animations = reduceMotion.matches ? [] : await animateSheet(sheet, false);
+    const animations = reduceMotion.matches ? [] : await animateSheet(sheet, false, pulledBy);
     sheet.close();
+    sheet.style.transform = '';
     animations.forEach((a) => a.cancel());
     closingSheets.delete(sheet);
   }
@@ -934,8 +956,114 @@
     });
   }
 
-  document.getElementById('open-settings').addEventListener('click', () => openSheet(dialog));
+  // On phones a sheet also closes when pulled down from its top, like the system's own sheets.
+  // A pull that starts upwards scrolls the sheet as usual; a short slow pull springs back.
+  const PULL_START = 8;
+  function swipeCloses(sheet) {
+    let startY = null;
+    let startTime = 0;
+    let pulled = 0;
+    sheet.addEventListener('touchstart', (e) => {
+      startY = null;
+      if (sheetIsCentred.matches || e.touches.length !== 1 || sheet.scrollTop > 0) return;
+      if (e.target.closest('input, select, textarea')) return;
+      startY = e.touches[0].clientY;
+      startTime = e.timeStamp;
+      pulled = 0;
+    }, { passive: true });
+    sheet.addEventListener('touchmove', (e) => {
+      if (startY === null) return;
+      const dy = e.touches[0].clientY - startY;
+      if (pulled === 0 && dy < 0) {
+        startY = null;
+        return;
+      }
+      // A tap's jitter is not a pull: the first PULL_START pixels pass as a tap.
+      if (pulled === 0 && dy < PULL_START) return;
+      e.preventDefault(); // instead of the sheet's own bounce
+      pulled = Math.max(0, dy);
+      sheet.style.transform = `translateY(${pulled}px)`;
+    }, { passive: false });
+    const end = (e) => {
+      if (startY === null) return;
+      startY = null;
+      if (pulled === 0) return;
+      const fast = pulled / Math.max(1, e.timeStamp - startTime) > 0.5; // px per ms
+      if (pulled > 120 || (pulled > 40 && fast)) {
+        closeSheet(sheet, pulled);
+      } else {
+        sheet.style.transform = '';
+        if (!reduceMotion.matches) {
+          sheet.animate([{ transform: `translateY(${pulled}px)` }, { transform: 'none' }], { duration: 200, easing: 'cubic-bezier(0.2, 0, 0, 1)' });
+        }
+      }
+      pulled = 0;
+    };
+    sheet.addEventListener('touchend', end);
+    sheet.addEventListener('touchcancel', end);
+  }
+
+  document.getElementById('open-settings').addEventListener('click', () => {
+    openSheet(dialog);
+    fitControls();
+  });
   closesSheet(dialog, document.getElementById('close-settings'));
+  for (const button of dialog.querySelectorAll('.sheet-close:not(#close-settings)')) {
+    button.addEventListener('click', () => closeSheet(dialog));
+  }
+  swipeCloses(dialog);
+
+  // The sheet's pages: a row opens its list of choices, the back button (or Escape) returns
+  // to the main page where it was left. The sheet keeps its height meanwhile, so a short list
+  // doesn't make it jump.
+  const mainPage = dialog.querySelector('.sheet-page[data-page="main"]');
+  let mainScroll = 0;
+  let openedFrom = null;
+  function showPage(name, from = null) {
+    const page = dialog.querySelector(`.sheet-page[data-page="${name}"]`);
+    const leaving = dialog.querySelector('.sheet-page:not([hidden])');
+    if (!page || page === leaving) return;
+    if (page !== mainPage) {
+      mainScroll = dialog.scrollTop;
+      openedFrom = from;
+      dialog.style.minHeight = `${dialog.offsetHeight}px`;
+    }
+    leaving.hidden = true;
+    page.hidden = false;
+    if (page === mainPage) {
+      dialog.style.minHeight = '';
+      fitControls();
+      dialog.scrollTop = mainScroll;
+      openedFrom?.focus({ preventScroll: true });
+    } else {
+      dialog.scrollTop = 0;
+      page.querySelector('.sheet-back').focus({ preventScroll: true });
+    }
+    if (!reduceMotion.matches) {
+      const from = page === mainPage ? -24 : 24;
+      page.animate([{ transform: `translateX(${from}px)`, opacity: 0 }, { transform: 'none', opacity: 1 }],
+        { duration: 220, easing: 'cubic-bezier(0.2, 0, 0, 1)' });
+    }
+  }
+  dialog.addEventListener('click', (e) => {
+    const row = e.target.closest('[data-open-page]');
+    if (row) showPage(row.dataset.openPage, row);
+    else if (e.target.closest('.sheet-back')) showPage('main');
+  });
+  // Runs before closesSheet's listener: a capturing listener on the target itself comes first.
+  dialog.addEventListener('cancel', (e) => {
+    if (!mainPage.hidden) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    showPage('main');
+  }, { capture: true });
+  // The sheet opens on its main page again.
+  dialog.addEventListener('close', () => {
+    if (!mainPage.hidden) return;
+    for (const page of dialog.querySelectorAll('.sheet-page')) page.hidden = page !== mainPage;
+    dialog.style.minHeight = '';
+    dialog.scrollTop = mainScroll;
+  });
 
   function showPrices() {
     const group = priceGroup();
@@ -989,7 +1117,7 @@
   const applySetting = {
     price: () => { showPrices(); applyBudget(); },
     theme: showTheme,
-    lang: () => { showLanguage(); showBudget(); placeWhen(); },
+    lang: () => { showLanguage(); showBudget(); labelSelects(); fitControls(); placeWhen(); },
     near: locate,
     search: showSearch,
   };
@@ -1009,8 +1137,11 @@
     for (const group of dialog.querySelectorAll('[data-setting]')) {
       const key = group.dataset.setting;
       if (key === 'star') continue;
+      if (group.matches('.switch')) {
+        group.setAttribute('aria-checked', String(settings[key] === true));
+        continue;
+      }
       let value = key === 'lang' ? language() : settings[key];
-      if (SWITCHES.includes(key)) value = value === true ? '1' : '';
       if (key === 'price' && !['staff', 'external'].includes(value)) value = 'student';
       if (key === 'diet' && !['vegetarian', 'vegan'].includes(value)) value = '';
       if (key === 'theme' && !['light', 'dark'].includes(value)) value = 'system';
@@ -1020,6 +1151,7 @@
     }
     showStarredList();
     showBudget();
+    syncSelects();
   }
 
   for (const group of dialog.querySelectorAll('[data-setting]')) {
@@ -1027,6 +1159,14 @@
     group.addEventListener('click', (e) => {
       const button = e.target.closest('button');
       if (!button) return;
+      if (group.matches('.switch')) {
+        // An on/off setting.
+        settings[key] = settings[key] !== true;
+        group.setAttribute('aria-checked', String(settings[key]));
+        saveSettings();
+        (applySetting[key] || apply)();
+        return;
+      }
       if (key === 'star') {
         // Unstarring from the list of starred dishes.
         button.remove();
@@ -1039,15 +1179,71 @@
         button.setAttribute('aria-pressed', String(on));
         settings[key] = settings[key].filter((v) => v !== button.value);
         if (on) settings[key].push(button.value);
+        showSummaries();
       } else {
-        // One value: price, diet, the on/off switches, language, theme.
+        // One value: price, diet, language, theme.
         for (const b of group.querySelectorAll('button')) b.setAttribute('aria-pressed', String(b === button));
-        settings[key] = SWITCHES.includes(key) ? button.value === '1' : button.value;
+        settings[key] = button.value;
       }
       saveSettings();
-      (applySetting[key] || apply)();
+      syncSelects();
+      // The new language changes the length of the texts above the language setting; it
+      // stays where it is, under the visitor's finger.
+      if (key === 'lang') keepInPlace(document.getElementById('lang-setting'), applySetting.lang);
+      else (applySetting[key] || apply)();
     });
   }
+
+  // Runs change() and scrolls the sheet so that el stays where it was on screen.
+  function keepInPlace(el, change) {
+    const before = el.getBoundingClientRect().top;
+    change();
+    dialog.scrollTop += el.getBoundingClientRect().top - before;
+  }
+
+  // ---------- single choices as dropdowns where the buttons don't fit ----------
+  //
+  // A heading and its single-choice buttons share a line. Each row of buttons gets a dropdown
+  // twin, shown instead where heading and buttons don't fit next to each other (in a narrow
+  // window, or in the longer German texts). Choosing in the dropdown presses the matching
+  // button, so both always agree.
+
+  const visibleText = (el) => (el.querySelector(`[lang="${language()}"]`) || el).textContent.trim();
+  const selects = [...dialog.querySelectorAll('.setting-head > .segmented[data-setting]')].map((group) => {
+    const select = document.createElement('select');
+    for (const button of group.querySelectorAll('button')) select.append(new Option('', button.value));
+    select.addEventListener('change', () => group.querySelector(`button[value="${CSS.escape(select.value)}"]`)?.click());
+    const wrap = Object.assign(document.createElement('span'), { className: 'select-wrap' });
+    wrap.append(select);
+    group.after(wrap);
+    return { group, select, head: group.closest('.setting-head') };
+  });
+
+  // The dropdowns' texts, in the page's language (an <option> can't hold both).
+  function labelSelects() {
+    for (const { group, select, head } of selects) {
+      select.setAttribute('aria-label', visibleText(head.querySelector('h4')));
+      [...group.querySelectorAll('button')].forEach((button, i) => { select.options[i].textContent = visibleText(button); });
+    }
+  }
+
+  function syncSelects() {
+    for (const { group, select } of selects) {
+      const pressed = group.querySelector('button[aria-pressed="true"]');
+      if (pressed) select.value = pressed.value;
+    }
+  }
+
+  // Measured with every row's buttons in place: a line whose content is wider than the line
+  // shows its dropdown. All lines are reset first and measured together, so the page is laid
+  // out once.
+  function fitControls() {
+    if (!dialog.open) return;
+    for (const { head } of selects) head.classList.remove('compact');
+    const tooWide = selects.map(({ head }) => head.scrollWidth > head.clientWidth);
+    selects.forEach(({ head }, i) => head.classList.toggle('compact', tooWide[i]));
+  }
+  new ResizeObserver(fitControls).observe(dialog);
 
   // A photo that cannot be loaded (or turned out to be a logo) is removed, so the dish row
   // looks like one without a photo instead of showing an empty square.
@@ -1222,6 +1418,7 @@
     openSheet(installSheet);
   });
   closesSheet(installSheet, document.getElementById('close-install'));
+  swipeCloses(installSheet);
 
   // ---------- start ----------
   //
@@ -1229,6 +1426,7 @@
   // menus. This all happens before the browser draws again, so nothing visibly jumps.
 
   showLanguage();
+  labelSelects();
   showPrices();
   showSettingsSheet();
   showAppSetting();

@@ -27,6 +27,12 @@
   --pill-bg: rgba(0, 0, 0, 0.04);
   --green-mark: #19c37d;
   --red-mark: #e5484d; /* the closed dot */
+  /* The settings' controls: a selected option is a raised surface on a track. */
+  --raised: #ffffff;
+  /* The sheets' surface and edge: in dark mode a lifted grey instead of an outline. */
+  --sheet-bg: #ffffff;
+  --sheet-border: var(--border);
+  --track: rgba(0, 0, 0, 0.07);
   --diet-vegan: #0b7a4b;
   --diet-vegan-bg: #e3f8ee;
   --diet-veggie: #5b6b0f;
@@ -56,6 +62,10 @@
     --pill-bg: rgba(255, 255, 255, 0.06);
     --green-mark: #3ddc97;
     --red-mark: #ff6369;
+    --raised: #636366;
+    --sheet-bg: #1c1c1e;
+    --sheet-border: transparent;
+    --track: rgba(255, 255, 255, 0.1);
     --diet-vegan: #5ef0ac;
     --diet-vegan-bg: #0a3324;
     --diet-veggie: #d4ea80;
@@ -77,6 +87,10 @@
   --pill-bg: rgba(255, 255, 255, 0.06);
   --green-mark: #3ddc97;
   --red-mark: #ff6369;
+  --raised: #636366;
+  --sheet-bg: #1c1c1e;
+  --sheet-border: transparent;
+  --track: rgba(255, 255, 255, 0.1);
   --diet-vegan: #5ef0ac;
   --diet-vegan-bg: #0a3324;
   --diet-veggie: #d4ea80;
@@ -113,7 +127,6 @@ button { cursor: pointer; }
 @media (min-width: 900px) { :root { --gutter: 32px; --columns: 2; } }
 @media (min-width: 1400px) { :root { --columns: 3; } }
 @media (min-width: 1900px) { :root { --columns: 4; } }
-
 
 /* ---------- Top bar: title, day picker, settings, and the search when turned on ---------- */
 /* It stays at the top, slides away while scrolling down (.away) and comes back on scrolling up;
@@ -371,28 +384,119 @@ html.loading #starred-hits, html.loading #hidden-count { display: none; }
 .gm-tile .gm-letters { fill: var(--bg); }
 
 /* ---------- Settings sheet ---------- */
+/* On phones the sheet leaves room at the top for the status bar and the notch, measured
+   against the part of the window that is actually visible (dvh). */
 dialog.sheet {
-  margin: auto auto 0; width: 100%; max-width: 640px; max-height: 90vh; border: 1px solid var(--border);
-  border-radius: var(--radius-md) var(--radius-md) 0 0; background: var(--bg); color: var(--text); padding: 0 16px 32px;
+  margin: auto auto 0; width: 100%; max-width: 640px; border: 1px solid var(--sheet-border);
+  max-height: 90vh; max-height: calc(100dvh - env(safe-area-inset-top, 0px) - 40px);
+  border-radius: var(--radius-md) var(--radius-md) 0 0; background: var(--sheet-bg); color: var(--text);
+  padding: 0 16px calc(32px + env(safe-area-inset-bottom, 0px));
   overflow-y: auto; overscroll-behavior: contain;
 }
 @media (min-width: 700px) { dialog.sheet { margin: auto; border-radius: var(--radius-md); } }
 dialog.sheet::backdrop { background: rgba(0, 0, 0, 0.5); }
-/* The title and close button stay at the top while the settings scroll beneath them. */
-.sheet-head {
-  position: sticky; top: 0; z-index: 1; background: var(--bg);
-  display: flex; justify-content: space-between; align-items: center; padding: 20px 0 12px;
-}
-.sheet h2 { font-size: 1.35rem; font-weight: 700; letter-spacing: -0.03em; }
-.setting { padding: 14px 0; border-top: 1px solid var(--line); display: grid; gap: 10px; }
-.setting:first-of-type { border-top: 0; }
-.setting > .segmented { justify-self: start; }
-/* A heading and its buttons share a line, the buttons at the right edge; if they don't fit,
-   the buttons go under the heading. */
-.setting-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; }
-.setting h3 { font-size: 0.9rem; font-weight: 600; }
+/* The sheet's top row: the title and the close button, as tall as the button and as far from
+   the top as from the side. It scrolls away with the sheet. Touch screens have no close
+   button, since a swipe down or a tap outside closes the sheet; the row keeps its height. */
+.sheet-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 36px; margin: 16px 0 12px; }
+.sheet-title { flex: 1; min-width: 0; font-size: 1.35rem; font-weight: 700; letter-spacing: -0.03em; line-height: 1.2; }
+.sheet-close { width: 36px; height: 36px; }
+.sheet-close svg { width: 18px; height: 18px; }
+@media (pointer: coarse) { .sheet-close { display: none; } }
+.sheet-back svg { width: 20px; height: 20px; }
+.sheet-back { margin-right: 4px; }
+/* Without "Use as an app", the first section starts as close to the top row. */
+#settings .app-card[hidden] + .setting-group { padding-top: 4px; }
+/* The sections are blocks of rows, like iOS Settings: a soft grey block with rounded corners
+   (as round as the dish photos) and hairlines between its rows. The controls inside are only
+   slightly rounded. "Use as an app" is a block of its own above them. */
+.app-card, .setting-group > .setting { background: var(--pill-bg); padding: 12px 14px; }
+.app-card { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; margin: 4px 0 0; border-radius: var(--radius-sm); }
+.app-card h4 { font-size: 0.95rem; font-weight: 700; }
+.app-card p { font-size: 0.82rem; color: var(--text-muted); }
+.setting-group { padding-top: 22px; }
+.group-title { font-size: 0.72rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-muted); padding: 0 14px 6px; }
+/* One column no wider than the sheet: an auto column would grow to fit a heading and its
+   buttons, and the line would never be too narrow for them (see .setting-head). */
+.setting { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; border-top: 1px solid var(--line); }
+.group-title + .setting { border-top: 0; border-radius: var(--radius-sm) var(--radius-sm) 0 0; }
+.setting-group > .setting:last-child { border-radius: 0 0 var(--radius-sm) var(--radius-sm); }
+.group-title + .setting:last-child { border-radius: var(--radius-sm); }
+.setting h4 { font-size: 0.9rem; font-weight: 600; }
 .setting p { font-size: 0.82rem; color: var(--text-sub); }
-.wrap { display: flex; flex-wrap: wrap; gap: 8px; }
+.setting p a { color: var(--text); font-weight: 600; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+/* A heading and its control share a line, the control at the right edge. Where a row of
+   buttons doesn't fit, app.js marks the line .compact: a dropdown takes the buttons' place,
+   and only then may the heading wrap. */
+.setting-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 30px; }
+.setting-head h4 { white-space: nowrap; }
+.setting-head .select-wrap { display: none; }
+.setting-head.compact h4 { white-space: normal; }
+.setting-head.compact .segmented { display: none; }
+.setting-head.compact .select-wrap { display: block; }
+
+/* One of a few choices: a track without a border, the chosen option a raised segment. */
+.sheet .segmented { flex-shrink: 0; padding: 2px; border: 0; border-radius: 8px; background: var(--track); }
+.sheet .segmented button { padding: 5px 12px; border-radius: 6px; color: var(--text-muted); font-weight: 600; }
+.sheet .segmented button[aria-pressed='true'] {
+  background: var(--raised); color: var(--text); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12), 0 0 0 0.5px rgba(0, 0, 0, 0.06);
+}
+/* The install button, the "Use as an app" block's one action. */
+.sheet .chip.primary { border-radius: 6px; border-color: transparent; background: var(--text); color: var(--bg); }
+/* A row that opens a page with a list of choices: its title, what is chosen, and an arrow. */
+.nav-row {
+  display: flex; align-items: center; gap: 12px; width: 100%; min-height: 54px; border: 0; border-top: 1px solid var(--line);
+  color: var(--text); font: inherit; text-align: left; cursor: pointer;
+}
+.nav-title { flex-shrink: 0; font-size: 0.9rem; font-weight: 600; }
+.nav-value {
+  flex: 1; min-width: 0; text-align: right; font-size: 0.85rem; color: var(--text-sub);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.nav-row::after {
+  content: ''; flex-shrink: 0; width: 7px; height: 7px; margin: 0 4px 0 -2px; color: var(--text-sub);
+  border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(-45deg);
+}
+/* A page's list of choices: one block, a row each, a check mark on the chosen ones. Starred
+   dishes have a cross instead: tapping one unstars it. */
+.choice-list { border-radius: var(--radius-sm); background: var(--pill-bg); overflow: hidden; }
+.choice, .choice-list > p {
+  display: flex; align-items: center; gap: 12px; width: 100%; min-height: 48px; padding: 12px 14px;
+  border: 0; border-top: 1px solid var(--line); background: transparent;
+  color: var(--text); font: inherit; font-size: 0.9rem; text-align: left; cursor: pointer;
+}
+.choice-list > :first-child, .choice-list > [hidden] + * { border-top: 0; }
+.choice-list > p { color: var(--text-sub); cursor: default; }
+.choice[aria-pressed='true']::after, .remove-mark { margin-left: auto; flex-shrink: 0; }
+.choice[aria-pressed='true']::after {
+  content: ''; width: 6px; height: 11px; margin-right: 4px; transform: translateY(-2px) rotate(45deg);
+  border-right: 2px solid currentColor; border-bottom: 2px solid currentColor;
+}
+.remove-mark { color: var(--text-sub); font-size: 0.85rem; }
+/* On or off: a switch. */
+.switch {
+  position: relative; flex-shrink: 0; width: 44px; height: 26px; border: 0; border-radius: var(--radius-pill);
+  background: var(--track); transition: background-color 0.2s ease;
+}
+.switch::after {
+  content: ''; position: absolute; top: 2px; left: 2px; width: 22px; height: 22px; border-radius: 50%;
+  background: #ffffff; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25); transition: transform 0.2s cubic-bezier(0.2, 0, 0, 1);
+}
+.switch[aria-checked='true'] { background: var(--text); }
+.switch[aria-checked='true']::after { transform: translateX(18px); background: var(--bg); }
+/* The dropdown in place of buttons that don't fit. */
+.select-wrap { position: relative; flex-shrink: 0; }
+.select-wrap select {
+  appearance: none; -webkit-appearance: none; padding: 6px 30px 6px 12px; border-radius: 8px;
+  border: 0; background: var(--raised); color: var(--text); font: inherit; font-size: 0.8rem; font-weight: 600; cursor: pointer;
+  box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.08), 0 1px 2px rgba(0, 0, 0, 0.08);
+}
+.select-wrap select:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+/* The arrow, drawn with two borders: the stylesheet may not load images from data: URLs. */
+.select-wrap::after {
+  content: ''; position: absolute; right: 12px; top: 50%; width: 6px; height: 6px; pointer-events: none;
+  border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: translateY(-70%) rotate(45deg);
+}
 .budget { display: flex; align-items: center; gap: 14px; }
 .budget input { flex: 1; min-width: 0; accent-color: var(--text); }
 .budget output { font-size: 0.85rem; font-variant-numeric: tabular-nums; min-width: 6.5em; text-align: right; }

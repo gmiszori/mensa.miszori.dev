@@ -51,6 +51,7 @@
   <symbol id="i-x" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></symbol>
   <symbol id="i-share" viewBox="0 0 24 24"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/></symbol>
   <symbol id="i-plus-square" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></symbol>
+  <symbol id="i-chevron-left" viewBox="0 0 24 24"><polyline points="15 18 9 12 15 6"/></symbol>
   <symbol id="i-check" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></symbol>
   <symbol id="i-menu-dots" viewBox="0 0 24 24"><circle cx="12" cy="5" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="12" cy="19" r="1"/></symbol>
   <symbol id="i-download" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></symbol>
@@ -193,116 +194,142 @@
 
 <div class="when-dock" id="when-dock"></div>
 
-<dialog class="sheet" id="settings">
-  <div class="sheet-head">
-    <h2>{{call .B "settings"}}</h2>
-    <button class="icon-btn" type="button" id="close-settings" aria-label="{{call .T "close"}}" data-i18n="aria-label:close"><svg><use href="#i-x"/></svg></button>
-  </div>
-  <!-- Shown on phones and tablets, unless the site already runs from the home screen. -->
-  <div class="setting" id="app-setting" hidden>
-    <div class="setting-head">
-      <h3>{{call .B "setApp"}}</h3>
-      <button class="chip" type="button" id="app-install"><span data-guide>{{call .B "showHow"}}</span><span data-prompt hidden>{{call .B "install"}}</span></button>
+<dialog class="sheet" id="settings" aria-labelledby="settings-title">
+  <!-- The sheet has pages, like iOS Settings: the main one, and one for each setting with a
+       list of choices, opened from its row and left with the back button (see showPage in
+       app.js). Each page's title and close button open it and scroll away with it. Phones and
+       tablets show no close button: a swipe down or a tap outside closes the sheet. -->
+  <div class="sheet-page" data-page="main">
+    <div class="sheet-head">
+      <h2 class="sheet-title" id="settings-title">{{call .B "settings"}}</h2>
+      <button class="icon-btn sheet-close" type="button" id="close-settings" aria-label="{{call .T "close"}}" data-i18n="aria-label:close"><svg><use href="#i-x"/></svg></button>
     </div>
-    <p>{{call .B "setAppHelp"}}</p>
-  </div>
-  <div class="setting">
-    <div class="setting-head">
-      <h3>{{call .B "setPrices"}}</h3>
-      <div class="segmented" data-setting="price">
-        <button type="button" value="student" aria-pressed="true">{{call .B "student"}}</button>
-        <button type="button" value="staff" aria-pressed="false">{{call .B "staff"}}</button>
-        <button type="button" value="external" aria-pressed="false">{{call .B "external"}}</button>
+    <!-- Shown first, on phones and tablets, unless the site already runs from the home screen. -->
+    <div class="app-card" id="app-setting" hidden>
+      <div class="setting-head">
+        <h4>{{call .B "setApp"}}</h4>
+        <button class="chip primary" type="button" id="app-install"><span data-guide>{{call .B "showHow"}}</span><span data-prompt hidden>{{call .B "install"}}</span></button>
       </div>
+      <p>{{call .B "setAppHelp"}}</p>
     </div>
-  </div>
-  <div class="setting">
-    <h3 id="budget-title">{{call .B "setBudget"}}</h3>
-    <p>{{call .B "setBudgetHelp"}}</p>
-    <div class="budget">
-      <!-- The right end (15.50) means no limit. -->
-      <input type="range" id="budget" min="4" max="15.5" step="0.5" value="15.5" aria-labelledby="budget-title">
-      <output for="budget" id="budget-value"></output>
-    </div>
-    <label class="check"><input type="checkbox" id="over-below">{{call .B "setOverBelow"}}</label>
-  </div>
-  <div class="setting">
-    <h3>{{call .B "setCampuses"}}</h3>
-    <p>{{call .B "setCampusesHelp"}}</p>
-    <div class="wrap" data-setting="campuses">
-      {{range .Campuses}}<button class="chip" type="button" value="{{.ID}}" aria-pressed="false">{{.Name}}</button>{{end}}
-    </div>
-  </div>
-  <div class="setting">
-    <div class="setting-head">
-      <h3>{{call .B "setDiet"}}</h3>
-      <div class="segmented" data-setting="diet">
-        <button type="button" value="" aria-pressed="true">{{call .B "dietAll"}}</button>
-        <button type="button" value="vegetarian" aria-pressed="false">{{call .B "vegetarian"}}</button>
-        <button type="button" value="vegan" aria-pressed="false">{{call .B "vegan"}}</button>
+    <!-- Each section is a block of rows, like iOS Settings. A heading and its control share a
+         row, the control at the right edge: a switch for on/off, buttons for one of a few
+         choices. Where the buttons don't fit, app.js shows a dropdown in their place (see
+         fitControls). -->
+    <section class="setting-group">
+      <h3 class="group-title">{{call .B "groupSorting"}}</h3>
+      <button class="setting nav-row" type="button" data-open-page="campuses"><span class="nav-title">{{call .B "setCampuses"}}</span><span class="nav-value" data-summary="campuses"></span></button>
+      <div class="setting">
+        <div class="setting-head">
+          <h4>{{call .B "setDiet"}}</h4>
+          <div class="segmented" data-setting="diet">
+            <button type="button" value="" aria-pressed="true">{{call .B "dietAll"}}</button>
+            <button type="button" value="vegetarian" aria-pressed="false">{{call .B "vegetarian"}}</button>
+            <button type="button" value="vegan" aria-pressed="false">{{call .B "vegan"}}</button>
+          </div>
+        </div>
       </div>
-    </div>
-  </div>
-  <div class="setting">
-    <div class="setting-head">
-      <h3>{{call .B "setOpenNow"}}</h3>
-      <div class="segmented" data-setting="open">
-        <button type="button" value="" aria-pressed="true">{{call .B "off"}}</button>
-        <button type="button" value="1" aria-pressed="false">{{call .B "on"}}</button>
+      <button class="setting nav-row" type="button" data-open-page="hide"><span class="nav-title">{{call .B "setAllergens"}}</span><span class="nav-value" data-summary="hide"></span></button>
+      <button class="setting nav-row" type="button" data-open-page="star"><span class="nav-title">{{call .B "setStarred"}}</span><span class="nav-value" data-summary="star"></span></button>
+      <div class="setting">
+        <div class="setting-head">
+          <h4 id="set-near">{{call .B "setNear"}}</h4>
+          <button class="switch" type="button" role="switch" aria-checked="false" aria-labelledby="set-near" data-setting="near"></button>
+        </div>
+        <p class="setting-error" id="near-error" hidden></p>
       </div>
-    </div>
-    <p>{{call .B "setOpenNowHelp"}}</p>
-  </div>
-  <div class="setting">
-    <div class="setting-head">
-      <h3>{{call .B "setNear"}}</h3>
-      <div class="segmented" data-setting="near">
-        <button type="button" value="" aria-pressed="true">{{call .B "off"}}</button>
-        <button type="button" value="1" aria-pressed="false">{{call .B "on"}}</button>
+      <div class="setting">
+        <div class="setting-head">
+          <h4 id="set-open">{{call .B "setOpenNow"}}</h4>
+          <button class="switch" type="button" role="switch" aria-checked="false" aria-labelledby="set-open" data-setting="open"></button>
+        </div>
       </div>
-    </div>
-    <p>{{call .B "setNearHelp"}}</p>
-    <p class="setting-error" id="near-error" hidden></p>
+      <div class="setting">
+        <h4 id="budget-title">{{call .B "setBudget"}}</h4>
+        <div class="budget">
+          <!-- The right end (15.50) means no limit. -->
+          <input type="range" id="budget" min="4" max="15.5" step="0.5" value="15.5" aria-labelledby="budget-title">
+          <output for="budget" id="budget-value"></output>
+        </div>
+        <label class="check"><input type="checkbox" id="over-below">{{call .B "setOverBelow"}}</label>
+      </div>
+    </section>
+    <section class="setting-group">
+      <h3 class="group-title">{{call .B "groupApp"}}</h3>
+      <div class="setting">
+        <div class="setting-head">
+          <h4>{{call .B "setPrices"}}</h4>
+          <div class="segmented" data-setting="price">
+            <button type="button" value="student" aria-pressed="true">{{call .B "student"}}</button>
+            <button type="button" value="staff" aria-pressed="false">{{call .B "staff"}}</button>
+            <button type="button" value="external" aria-pressed="false">{{call .B "external"}}</button>
+          </div>
+        </div>
+      </div>
+      <!-- Stays where it is on screen when the language changes, although the texts above it
+           change length (see keepInPlace in app.js). -->
+      <div class="setting" id="lang-setting">
+        <div class="setting-head">
+          <h4>{{call .B "setLanguage"}}</h4>
+          <div class="segmented" data-setting="lang">
+            <button type="button" value="en" aria-pressed="{{eq .Lang "en"}}">English</button>
+            <button type="button" value="de" aria-pressed="{{eq .Lang "de"}}">Deutsch</button>
+          </div>
+        </div>
+      </div>
+      <div class="setting">
+        <div class="setting-head">
+          <h4>{{call .B "setTheme"}}</h4>
+          <div class="segmented" data-setting="theme">
+            <button type="button" value="system" aria-pressed="true">{{call .B "themeSystem"}}</button>
+            <button type="button" value="light" aria-pressed="false">{{call .B "themeLight"}}</button>
+            <button type="button" value="dark" aria-pressed="false">{{call .B "themeDark"}}</button>
+          </div>
+        </div>
+      </div>
+      <div class="setting">
+        <div class="setting-head">
+          <h4 id="set-search">{{call .B "setSearch"}}</h4>
+          <button class="switch" type="button" role="switch" aria-checked="false" aria-labelledby="set-search" data-setting="search"></button>
+        </div>
+      </div>
+    </section>
+    <section class="setting-group">
+      <h3 class="group-title">{{call .B "groupFeedback"}}</h3>
+      <div class="setting">
+        <p>{{call .B "feedbackHelp"}} <a href="mailto:mensa@miszori.dev">mensa@miszori.dev</a>. {{call .B "feedbackReply"}}</p>
+      </div>
+    </section>
   </div>
-  <div class="setting">
-    <h3>{{call .B "setAllergens"}}</h3>
-    <div class="wrap" data-setting="hide">
-      {{range .Allergens}}<button class="chip" type="button" value="{{.ID}}" aria-pressed="false">{{.Name}}</button>{{end}}
+  <div class="sheet-page" data-page="campuses" hidden>
+    <div class="sheet-head">
+      <button class="icon-btn sheet-back" type="button" aria-label="{{call .T "back"}}" data-i18n="aria-label:back"><svg><use href="#i-chevron-left"/></svg></button>
+      <h2 class="sheet-title">{{call .B "setCampuses"}}</h2>
+      <button class="icon-btn sheet-close" type="button" aria-label="{{call .T "close"}}" data-i18n="aria-label:close"><svg><use href="#i-x"/></svg></button>
+    </div>
+    <div class="choice-list" data-setting="campuses">
+      {{range .Campuses}}<button class="choice" type="button" value="{{.ID}}" aria-pressed="false">{{.Name}}</button>{{end}}
     </div>
   </div>
-  <div class="setting">
-    <h3>{{call .B "setStarred"}}</h3>
-    <p>{{call .B "setStarredHelp"}}</p>
-    <div class="wrap" data-setting="star">
+  <div class="sheet-page" data-page="hide" hidden>
+    <div class="sheet-head">
+      <button class="icon-btn sheet-back" type="button" aria-label="{{call .T "back"}}" data-i18n="aria-label:back"><svg><use href="#i-chevron-left"/></svg></button>
+      <h2 class="sheet-title">{{call .B "setAllergens"}}</h2>
+      <button class="icon-btn sheet-close" type="button" aria-label="{{call .T "close"}}" data-i18n="aria-label:close"><svg><use href="#i-x"/></svg></button>
+    </div>
+    <div class="choice-list" data-setting="hide">
+      {{range .Allergens}}<button class="choice" type="button" value="{{.ID}}" aria-pressed="false">{{.Name}}</button>{{end}}
+    </div>
+  </div>
+  <div class="sheet-page" data-page="star" hidden>
+    <div class="sheet-head">
+      <button class="icon-btn sheet-back" type="button" aria-label="{{call .T "back"}}" data-i18n="aria-label:back"><svg><use href="#i-chevron-left"/></svg></button>
+      <h2 class="sheet-title">{{call .B "setStarred"}}</h2>
+      <button class="icon-btn sheet-close" type="button" aria-label="{{call .T "close"}}" data-i18n="aria-label:close"><svg><use href="#i-x"/></svg></button>
+    </div>
+    <!-- Tapping a starred dish unstars it (see showStarredList in app.js). -->
+    <div class="choice-list" data-setting="star">
       <p data-none>{{call .B "setNoStarred"}}</p>
-    </div>
-  </div>
-  <div class="setting">
-    <div class="setting-head">
-      <h3>{{call .B "setLanguage"}}</h3>
-      <div class="segmented" data-setting="lang">
-        <button type="button" value="en" aria-pressed="{{eq .Lang "en"}}">English</button>
-        <button type="button" value="de" aria-pressed="{{eq .Lang "de"}}">Deutsch</button>
-      </div>
-    </div>
-  </div>
-  <div class="setting">
-    <div class="setting-head">
-      <h3>{{call .B "setTheme"}}</h3>
-      <div class="segmented" data-setting="theme">
-        <button type="button" value="system" aria-pressed="true">{{call .B "themeSystem"}}</button>
-        <button type="button" value="light" aria-pressed="false">{{call .B "themeLight"}}</button>
-        <button type="button" value="dark" aria-pressed="false">{{call .B "themeDark"}}</button>
-      </div>
-    </div>
-  </div>
-  <div class="setting">
-    <div class="setting-head">
-      <h3>{{call .B "setSearch"}}</h3>
-      <div class="segmented" data-setting="search">
-        <button type="button" value="" aria-pressed="true">{{call .B "off"}}</button>
-        <button type="button" value="1" aria-pressed="false">{{call .B "on"}}</button>
-      </div>
     </div>
   </div>
 </dialog>
@@ -311,8 +338,8 @@
      for the visitor's system. -->
 <dialog class="sheet" id="install" aria-labelledby="install-title">
   <div class="sheet-head">
-    <h2 id="install-title">{{call .B "appTitle"}}</h2>
-    <button class="icon-btn" type="button" id="close-install" aria-label="{{call .T "close"}}" data-i18n="aria-label:close"><svg><use href="#i-x"/></svg></button>
+    <h2 class="sheet-title" id="install-title">{{call .B "appTitle"}}</h2>
+    <button class="icon-btn sheet-close" type="button" id="close-install" aria-label="{{call .T "close"}}" data-i18n="aria-label:close"><svg><use href="#i-x"/></svg></button>
   </div>
   <ol class="steps" data-os="ios">
     <li><svg><use href="#i-share"/></svg><span>{{call .B "iosStep1"}}</span></li>
