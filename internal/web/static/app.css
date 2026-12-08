@@ -300,14 +300,11 @@ details.expanded .dish-row.has-photo { grid-template-columns: 1fr auto; }
 .nutrition td { font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--text); }
 [data-star][aria-pressed='true'] .star-off, [data-star]:not([aria-pressed='true']) .star-on { display: none; }
 
-.no-menu summary { cursor: pointer; color: var(--text-sub); font-size: 0.9rem; padding: 0 0 16px; }
-.no-menu ul { list-style: none; color: var(--text-muted); font-size: 0.9rem; padding-bottom: 16px; }
-.no-menu li { padding: 6px 0; border-top: 1px solid var(--line); }
 .empty { color: var(--text-sub); padding: 24px 0; text-align: center; }
 /* ---------- Placeholder cards while app.js applies the settings (see boot.js) ---------- */
 .skeletons { display: none; padding: 0 0 32px; }
 html.loading .skeletons { display: grid; }
-html.loading #canteens, html.loading #no-menu, html.loading #no-results,
+html.loading #canteens, html.loading #no-results,
 html.loading #starred-hits, html.loading #hidden-count { display: none; }
 /* Spaced like the canteens. */
 .skeleton-card { padding: 16px 0; }

@@ -176,13 +176,6 @@
   </template>
   <p class="empty" id="no-results" hidden>{{call .B "noResults"}}</p>
 
-  <details class="no-menu" id="no-menu">
-    <summary></summary>
-    <ul>
-      {{range .Canteens}}<li data-for="{{.ID}}" data-campus="{{.Campus}}" hidden>{{.Name}}</li>{{end}}
-      {{range .NoMenu}}<li data-for="{{.ID}}" data-campus="{{.Campus}}" data-always>{{.Name}}</li>{{end}}
-    </ul>
-  </details>
 </main>
 
 <footer class="site-footer">

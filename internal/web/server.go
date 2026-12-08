@@ -149,7 +149,6 @@ type pageData struct {
 	Campuses  []option
 	Allergens []option
 	Canteens  []canteenView
-	NoMenu    []canteenView
 	Footer    template.HTML // where the menus come from
 	Updated   template.HTML // when they were last refreshed
 	JSTexts   string        // every interface text in both languages, as JSON, for app.js
@@ -261,7 +260,6 @@ func (s *Server) buildPage(lang, requested, meal string, now time.Time) pageData
 		v := s.canteenView(c, menus[c.ID])
 		v.Order = i
 		if len(v.Meals[0].Dishes)+len(v.Meals[1].Dishes) == 0 {
-			p.NoMenu = append(p.NoMenu, v)
 			continue
 		}
 		hasDinner = hasDinner || len(v.Meals[1].Dishes) > 0

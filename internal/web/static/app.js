@@ -211,7 +211,6 @@
       const openOk = !openNow || isOpen(card.dataset.hours);
       const nameHit = query !== '' && fold(card.dataset.name).includes(query);
       let visibleDishes = 0;
-      let mealHasDishes = false;
 
       for (const list of card.querySelectorAll('.dishes')) {
         const active = list.dataset.meal === state.meal;
@@ -221,7 +220,6 @@
           const allergenOk = !allergenHidden(dish);
           if (campusOk && !allergenOk) hiddenByAllergens++;
           if (campusOk && allergenOk && dish.hasAttribute('data-starred')) starredHits++;
-          if (active && allergenOk) mealHasDishes = true;
           const over = overBudget(dish);
           const ok = allergenOk && dietMatches(dish.dataset.diet) && (!over || settings.overBelow === true)
             && (query === '' || nameHit || searchText.get(dish).includes(query));
@@ -247,18 +245,8 @@
 
       card.hidden = !(campusOk && openOk && visibleDishes > 0);
       if (!card.hidden) shown++;
-      // Canteens that serve nothing for this meal go to the "no menu" list instead.
-      const item = document.querySelector(`#no-menu li[data-for="${card.dataset.id}"]`);
-      if (item) item.hidden = !(campusOk && !mealHasDishes);
     }
 
-    for (const item of document.querySelectorAll('#no-menu li[data-always]')) {
-      item.hidden = !campusMatches(item.dataset.campus);
-    }
-    const noMenu = document.getElementById('no-menu');
-    const missing = noMenu.querySelectorAll('li:not([hidden])').length;
-    noMenu.hidden = missing === 0;
-    setText(noMenu.querySelector('summary'), state.meal === 'dinner' ? 'noDinner' : 'noLunch', missing);
     document.getElementById('no-results').hidden = shown > 0 || cards.length === 0;
     notice('hidden-count', 'hiddenDishes', hiddenByAllergens);
     notice('starred-hits', 'starredToday', starredHits);
