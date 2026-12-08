@@ -78,33 +78,9 @@ type Prices struct {
 	External float64 `json:"external,omitempty"`
 }
 
-// For returns the price for "student", "staff" or "external".
-func (p Prices) For(group string) float64 {
-	switch group {
-	case "staff":
-		return p.Staff
-	case "external":
-		return p.External
-	default:
-		return p.Student
-	}
-}
-
 // PhotoKey turns a photo URL into the short name the website uses for it, /photos/<key>.jpg.
 // Pages never contain the source URL itself; the photo handler looks the key up in the store.
 func PhotoKey(url string) string {
 	sum := sha256.Sum256([]byte(url))
 	return hex.EncodeToString(sum[:8])
-}
-
-// HasAny reports whether any of the given allergens is in the dish.
-func (d Dish) HasAny(allergens []string) bool {
-	for _, a := range d.Allergens {
-		for _, b := range allergens {
-			if a == b {
-				return true
-			}
-		}
-	}
-	return false
 }

@@ -114,11 +114,10 @@ body {
   font-size: 0.98rem; line-height: 1.5;
   display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh;
 }
-body > .container, body > main { width: 100%; }
+body > main { width: 100%; }
 button, input, select { font: inherit; color: inherit; }
 button { cursor: pointer; }
 :focus-visible { outline: 2px solid var(--text); outline-offset: 3px; }
-.mono { font-family: var(--font-mono); }
 .container { margin: 0 auto; padding: 0 var(--gutter); }
 /* The page is fluid: the top bar, the menus and the footer use the whole window, with a side
    margin (--gutter) that grows on wide screens, and the menus get more columns as the window
@@ -193,11 +192,11 @@ html[data-search] .search-row { display: block; }
 .day-list .chip[aria-current='page'] { background: var(--text); color: var(--bg); border-color: var(--text); }
 
 .segmented { display: inline-flex; background: var(--pill-bg); border: 1px solid var(--border); padding: 4px; border-radius: var(--radius-pill); flex-shrink: 0; }
-.segmented button, .segmented a {
+.segmented button {
   border: 0; background: transparent; color: var(--text-muted); padding: 6px 12px; text-decoration: none;
   border-radius: var(--radius-pill); font-size: 0.8rem; font-weight: 700; white-space: nowrap; transition: var(--transition);
 }
-.segmented button[aria-pressed='true'], .segmented a[aria-current='page'] { background: var(--text); color: var(--bg); }
+.segmented button[aria-pressed='true'] { background: var(--text); color: var(--bg); }
 
 .search {
   display: block; width: 100%; min-width: 0; padding: 10px 16px; border-radius: var(--radius-pill); border: 1px solid var(--border);
@@ -214,7 +213,6 @@ html[data-search] .search-row { display: block; }
 
 /* ---------- Notices ---------- */
 .notice { font-size: 0.85rem; color: var(--text-sub); padding: 12px 0 0; }
-.notice strong { color: var(--text-muted); font-weight: 600; }
 .notice a { color: var(--text); font-weight: 600; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
 
 /* ---------- Canteens ---------- */
@@ -259,7 +257,6 @@ html[data-open-all] .canteen-head {
 .star[aria-pressed='true'] { color: var(--text); }
 .star[aria-pressed='true'] svg { fill: currentColor; }
 
-.service { font-size: 0.8rem; font-weight: 600; color: var(--text-sub); margin: 14px 0 2px; }
 
 .dishes { list-style: none; }
 .dish { border-top: 1px solid var(--line); }
@@ -344,10 +341,6 @@ details.expanded .dish-row.has-photo { grid-template-columns: 1fr auto; }
 /* The button says "All values" or "Hide values". */
 [data-nutrition-toggle][aria-expanded='true'] .when-closed,
 [data-nutrition-toggle]:not([aria-expanded='true']) .when-open { display: none; }
-.nutrition thead th, .nutrition thead td { border-top: 0; font-weight: 600; color: var(--text-sub); white-space: nowrap; }
-.nutrition tbody th { padding-left: 0; text-align: left; color: var(--text); }
-.nutrition tbody .sub th { padding-left: 12px; color: var(--text-sub); }
-.nutrition td { font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--text); }
 [data-star][aria-pressed='true'] .star-off, [data-star]:not([aria-pressed='true']) .star-on { display: none; }
 
 .empty { color: var(--text-sub); padding: 24px 0; text-align: center; }

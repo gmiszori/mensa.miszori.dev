@@ -166,11 +166,11 @@ type option struct {
 }
 
 type canteenView struct {
-	ID, Name, Campus, CampusName, Address, MapURL string
-	Order                                         int        // position in the catalog
-	Hours                                         string     // e.g. "11:15-14:00 17:30-19:30", for app.js
-	Lat, Lng                                      float64    // for app.js to sort by distance
-	Meals                                         []mealView // lunch, then dinner
+	ID, Name, Campus, CampusName, MapURL string
+	Order                                int        // position in the catalog
+	Hours                                string     // e.g. "11:15-14:00 17:30-19:30", for app.js
+	Lat, Lng                             float64    // for app.js to sort by distance
+	Meals                                []mealView // lunch, then dinner
 }
 
 type mealView struct {
@@ -305,7 +305,7 @@ func (s *Server) buildPage(lang, requested, meal string, now time.Time) pageData
 func (s *Server) canteenView(c catalog.Canteen, day menu.Day) canteenView {
 	v := canteenView{
 		ID: c.ID, Name: c.Name, Campus: c.Campus, CampusName: s.Catalog.CampusName(c.Campus),
-		Address: c.Address, Lat: c.Lat, Lng: c.Lng,
+		Lat: c.Lat, Lng: c.Lng,
 		MapURL: "https://www.google.com/maps/search/?api=1&query=" + url.QueryEscape(c.Name+", "+c.Address),
 	}
 	convert := func(kind string, m menu.Meal) mealView {
