@@ -692,8 +692,39 @@
     const summary = e.target.closest('.dish summary');
     if (!summary) return;
     e.preventDefault(); // the browser would open it instantly; toggleDish animates instead
+    if (settings.openAll === true) return; // every dish is open already
     toggleDish(summary.parentElement);
   });
+
+  // With the "Expanded dishes" setting on, every dish is open, with its details and its large
+  // photo. The photos load lazily, as they come near the screen, rather than all at once; a
+  // dish shows its thumbnail until its photo is there, and keeps it if the photo fails.
+  function openAll(on) {
+    root.toggleAttribute('data-open-all', on);
+    for (const details of grid.querySelectorAll('.dish details')) {
+      if (!on) {
+        details.open = false;
+        setExpanded(details, false);
+        continue;
+      }
+      addDetail(details);
+      addSummary(details);
+      details.open = true;
+      const photo = details.querySelector('.photo');
+      if (!photo || !details.querySelector('.thumb')) continue;
+      photo.loading = 'lazy';
+      photo.src ||= photo.dataset.src;
+      if (photo.complete && photo.naturalWidth > 0) {
+        setExpanded(details, true);
+        continue;
+      }
+      // A hidden image never comes near the screen, so it is shown at once and loads in place;
+      // until it has, the thumbnail stays.
+      photo.hidden = false;
+      photo.addEventListener('load', () => { if (details.open) setExpanded(details, true); }, { once: true });
+      photo.addEventListener('error', () => setExpanded(details, false), { once: true });
+    }
+  }
 
   // A dish's details (allergens, nutrition, its buttons) are in the page as a <template>, so
   // the browser doesn't build them for every dish up front. They are built the first time the
@@ -1120,6 +1151,7 @@
     lang: () => { showLanguage(); showBudget(); labelSelects(); fitControls(); placeWhen(); },
     near: locate,
     search: showSearch,
+    openAll: () => { openAll(settings.openAll === true); lastLayout = ''; placeCards(); },
   };
 
   // The search bar shows only when turned on; turning it off also ends a search.
@@ -1442,6 +1474,7 @@
     list.append(label);
   }
   sortAllDishes();
+  if (settings.openAll === true) openAll(true);
   refreshStatus();
   apply();
   root.classList.remove('loading');
