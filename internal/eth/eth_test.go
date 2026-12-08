@@ -51,6 +51,23 @@ func TestMenus(t *testing.T) {
 	if _, ok := menus[9]["2026-10-17"]; ok {
 		t.Error("Saturday should have no menu")
 	}
+
+	// Clausiusbar (3) and Tannenbar (11) have a menu only in German that week: their dishes
+	// are kept, with the German texts in English too.
+	for _, facility := range []int{3, 11} {
+		dishes := 0
+		for date, day := range menus[facility] {
+			for _, d := range append(day.Lunch.Dishes, day.Dinner.Dishes...) {
+				dishes++
+				if d.Name.DE == "" || d.Name.EN != d.Name.DE {
+					t.Errorf("facility %d, %s: name %+v, want the German name in both", facility, date, d.Name)
+				}
+			}
+		}
+		if dishes == 0 {
+			t.Errorf("facility %d (German menu only): no dishes", facility)
+		}
+	}
 }
 
 func TestPhotoID(t *testing.T) {

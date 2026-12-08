@@ -14,6 +14,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -69,12 +70,17 @@ func (c *Client) Menus(ctx context.Context, from, to time.Time) (map[int]map[str
 
 	result := map[int]map[string]menu.Day{}
 	for date := from; !date.After(to); date = date.AddDate(0, 0, 1) {
-		for _, facility := range facilities(english) {
-			en := rotaFor(english, facility, date)
+		// Facilities from both languages: ETH sometimes publishes a canteen's menu in German
+		// only. Its dishes then have the German texts in English too.
+		for _, facility := range facilities(slices.Concat(english, german)) {
+			en, de := rotaFor(english, facility, date), rotaFor(german, facility, date)
+			if en == nil {
+				en = de
+			}
 			if en == nil {
 				continue
 			}
-			day := buildDay(en, rotaFor(german, facility, date), date)
+			day := buildDay(en, de, date)
 			if day.Empty() {
 				continue
 			}
