@@ -67,7 +67,11 @@
   for (const key of ['campuses', 'hide', 'fav', 'star']) {
     if (!Array.isArray(settings[key])) settings[key] = [];
   }
-  settings.lang = settings.lang === 'de' || settings.lang === 'en' ? settings.lang : root.lang;
+  // The language is saved only once the visitor picks one; until then it follows the browser
+  // (boot.js has set <html lang> to it), so other settings don't save it in passing.
+  if (settings.lang !== 'de' && settings.lang !== 'en') delete settings.lang;
+  const browserLang = root.lang === 'de' ? 'de' : 'en';
+  const language = () => settings.lang || browserLang;
 
   // ---------- texts in both languages ----------
   //
@@ -84,8 +88,8 @@
   // Attributes can't hold two languages; they are set to the current one.
   // data-i18n="aria-label:settings" sets aria-label to the text "settings".
   function showLanguage() {
-    root.lang = settings.lang;
-    const texts = allTexts[settings.lang] || {};
+    root.lang = language();
+    const texts = allTexts[language()] || {};
     for (const el of document.querySelectorAll('[data-i18n]')) {
       const [attr, key] = el.dataset.i18n.split(':');
       el.setAttribute(attr, (texts[key] || '') + (el.dataset.i18nSuffix || ''));
@@ -800,7 +804,7 @@
     const star = e.target.closest('[data-star]');
     if (star) {
       const dish = star.closest('.dish');
-      const name = settings.lang === 'de' ? dish.dataset.nameDe || dish.dataset.name : dish.dataset.name;
+      const name = language() === 'de' ? dish.dataset.nameDe || dish.dataset.name : dish.dataset.name;
       setStarred(name, star.getAttribute('aria-pressed') !== 'true', dishKeys(dish), dish);
     }
   });
@@ -876,7 +880,7 @@
     budgetSlider.value = hasBudget() ? settings.budget : BUDGET_OFF;
     if (hasBudget()) budgetValue.textContent = `CHF ${settings.budget.toFixed(2)}`;
     else setText(budgetValue, 'noLimit');
-    budgetSlider.setAttribute('aria-valuetext', hasBudget() ? budgetValue.textContent : allTexts[settings.lang]?.noLimit || '');
+    budgetSlider.setAttribute('aria-valuetext', hasBudget() ? budgetValue.textContent : allTexts[language()]?.noLimit || '');
     overBelow.checked = settings.overBelow === true;
     overBelow.disabled = !hasBudget();
   }
@@ -919,7 +923,7 @@
     for (const group of dialog.querySelectorAll('[data-setting]')) {
       const key = group.dataset.setting;
       if (key === 'star') continue;
-      let value = settings[key];
+      let value = key === 'lang' ? language() : settings[key];
       if (SWITCHES.includes(key)) value = value === true ? '1' : '';
       if (key === 'price' && !['staff', 'external'].includes(value)) value = 'student';
       if (key === 'diet' && !['vegetarian', 'vegan'].includes(value)) value = '';
