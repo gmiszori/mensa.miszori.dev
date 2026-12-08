@@ -352,33 +352,40 @@
     });
   }
 
-  // On wide screens the canteens are laid out in two columns, each card going to the shorter
-  // one, so there are no gaps under short cards. The layout is only redone when the order or
-  // what is shown changes, so opening a dish never makes a canteen jump to the other column.
-  const twoColumns = window.matchMedia('(min-width: 900px)');
+  // On wide screens the canteens are laid out in columns, as many as app.css's --columns says
+  // for the window's width, each card going to the shortest one, so there are no gaps under
+  // short cards. The layout is only redone when the order, what is shown or the number of
+  // columns changes, so opening a dish never makes a canteen jump to another column.
+  const columnCount = () => Math.max(1, parseInt(getComputedStyle(grid).getPropertyValue('--columns'), 10) || 1);
   let lastLayout = '';
+  let columnsNow = columnCount();
   function placeCards() {
     const order = rankCards();
+    columnsNow = columnCount();
     const visibleDishes = (card) => card.querySelectorAll(`.dishes[data-meal="${state.meal}"] > .dish:not([hidden])`).length;
-    const layout = `${twoColumns.matches}|${order.map((c) => (c.hidden ? '-' : `${c.dataset.id}:${visibleDishes(c)}`)).join(',')}`;
+    const layout = `${columnsNow}|${order.map((c) => (c.hidden ? '-' : `${c.dataset.id}:${visibleDishes(c)}`)).join(',')}`;
     if (layout === lastLayout) return;
     lastLayout = layout;
     const focused = document.activeElement; // moving an element takes the focus away
-    if (!twoColumns.matches) {
+    if (columnsNow === 1) {
       grid.replaceChildren(...order);
     } else {
-      const columns = [0, 1].map(() => Object.assign(document.createElement('div'), { className: 'column' }));
+      const columns = Array.from({ length: columnsNow }, () => Object.assign(document.createElement('div'), { className: 'column' }));
       grid.replaceChildren(...columns);
-      const heights = [0, 0];
+      const heights = columns.map(() => 0);
       for (const card of order) {
-        const i = heights[0] <= heights[1] ? 0 : 1;
+        const i = heights.indexOf(Math.min(...heights));
         columns[i].append(card);
         if (!card.hidden) heights[i] += card.offsetHeight;
       }
     }
     if (focused && focused !== document.activeElement && grid.contains(focused)) focused.focus({ preventScroll: true });
   }
-  twoColumns.addEventListener('change', placeCards);
+  // Phones resize the window while scrolling (the address bar), so only a change in the number
+  // of columns lays the cards out again.
+  window.addEventListener('resize', () => {
+    if (columnCount() !== columnsNow) placeCards();
+  });
   document.fonts?.ready.then(() => { lastLayout = ''; placeCards(); });
 
   // markStarred shows the given dishes as starred or not; the button's text follows by CSS.

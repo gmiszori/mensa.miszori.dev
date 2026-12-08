@@ -105,7 +105,15 @@ button, input, select { font: inherit; color: inherit; }
 button { cursor: pointer; }
 :focus-visible { outline: 2px solid var(--text); outline-offset: 3px; }
 .mono { font-family: var(--font-mono); }
-.container { max-width: 1100px; margin: 0 auto; padding: 0 16px; }
+.container { margin: 0 auto; padding: 0 var(--gutter); }
+/* The page is fluid: the top bar, the menus and the footer use the whole window, with a side
+   margin (--gutter) that grows on wide screens, and the menus get more columns as the window
+   widens (--columns, read by placeCards in app.js). Each column stays 400px or wider. */
+:root { --gutter: 16px; --columns: 1; }
+@media (min-width: 900px) { :root { --gutter: 32px; --columns: 2; } }
+@media (min-width: 1400px) { :root { --columns: 3; } }
+@media (min-width: 1900px) { :root { --columns: 4; } }
+
 
 /* ---------- Top bar: title, day picker, settings, and the search when turned on ---------- */
 /* It stays at the top, slides away while scrolling down (.away) and comes back on scrolling up;
@@ -122,7 +130,7 @@ button { cursor: pointer; }
   }
 }
 .topbar.away { transform: translateY(-100%); }
-.site-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 16px; }
+.site-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px var(--gutter); }
 .brand { flex-shrink: 0; font-weight: 700; font-size: 1.35rem; letter-spacing: -0.03em; text-decoration: none; color: var(--text); white-space: nowrap; }
 .header-actions { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .icon-btn {
@@ -197,12 +205,12 @@ html[data-search] .search-row { display: block; }
 .notice a { color: var(--text); font-weight: 600; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
 
 /* ---------- Canteens ---------- */
-/* The canteens are separated by space alone. On wide screens app.js fills two columns, so short
-   canteens leave no gaps. */
-.canteens { display: grid; padding: 0 0 32px; }
+/* The canteens are separated by space alone. On wide screens app.js fills the columns so that
+   short canteens leave no gaps. */
+.canteens { display: grid; }
 .canteen { padding: 16px 0; }
 @media (min-width: 900px) {
-  .canteens { grid-template-columns: 1fr 1fr; column-gap: 48px; padding-top: 4px; }
+  .canteens { grid-template-columns: repeat(var(--columns), minmax(0, 1fr)); column-gap: 48px; padding-top: 4px; }
   .canteens > .column { display: grid; align-content: start; min-width: 0; }
 }
 .canteen-head { display: flex; align-items: flex-start; gap: 8px; }
@@ -316,14 +324,14 @@ details.expanded .dish-row.has-photo { grid-template-columns: 1fr auto; }
 
 .empty { color: var(--text-sub); padding: 24px 0; text-align: center; }
 /* ---------- Placeholder cards while app.js applies the settings (see boot.js) ---------- */
-.skeletons { display: none; padding: 0 0 32px; }
+.skeletons { display: none; }
 html.loading .skeletons { display: grid; }
 html.loading #canteens, html.loading #no-results,
 html.loading #starred-hits, html.loading #hidden-count { display: none; }
 /* Spaced like the canteens. */
 .skeleton-card { padding: 16px 0; }
 @media (min-width: 900px) {
-  .skeletons { grid-template-columns: 1fr 1fr; column-gap: 48px; padding-top: 4px; }
+  .skeletons { grid-template-columns: repeat(var(--columns), minmax(0, 1fr)); column-gap: 48px; padding-top: 4px; }
 }
 .sk {
   border-radius: var(--radius-xs);
@@ -340,18 +348,17 @@ html.loading #starred-hits, html.loading #hidden-count { display: none; }
 .sk-line.short { width: 70%; height: 12px; }
 @keyframes shimmer { from { background-position: 100% 0; } to { background-position: 0 0; } }
 /* The project's footer: where the menus come from, and the endorsement "by miszori.dev". It
-   sits at the bottom of the window when the menus are shorter than it, and its hairline runs
-   across the whole window like the toolbar's. */
-.site-footer { margin-top: auto; border-top: 1px solid var(--border); font-size: 14px; color: var(--text-sub); }
+   sits at the bottom of the window when the menus are shorter than it. */
+.site-footer { margin-top: auto; font-size: 14px; color: var(--text-sub); }
 .footer-inner {
   display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px 16px;
-  padding-top: 18px; padding-bottom: 40px;
+  padding-top: 18px; padding-bottom: 18px;
 }
 .nowrap { white-space: nowrap; }
 .endorse { display: inline-flex; align-items: center; gap: 8px; margin-left: auto; white-space: nowrap; }
 /* On phones the text takes more than one line, so both parts are centred, one under the other. */
 @media (max-width: 699px) {
-  .footer-inner { flex-direction: column; text-align: center; }
+  .footer-inner { flex-direction: column; text-align: center; padding-bottom: 40px; }
   .endorse { margin-left: 0; }
 }
 .endorse a { color: var(--text); font-weight: 600; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
