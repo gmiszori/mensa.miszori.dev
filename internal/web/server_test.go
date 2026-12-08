@@ -142,3 +142,39 @@ func TestHealth(t *testing.T) {
 		t.Errorf("stale = %v, empty = %v; want [] and [uzh-obere-mensa/lunch]", got["stale"], got["empty"])
 	}
 }
+
+// A link with a day that can't be read shows another day, and says so.
+func TestUnreadableDay(t *testing.T) {
+	zone, _ := time.LoadLocation("Europe/Zurich")
+	store, err := menu.Open(filepath.Join(t.TempDir(), "menus.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cat, err := catalog.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Date(2026, 12, 12, 10, 0, 0, 0, zone) // a Saturday without menus
+	soup := map[string]menu.Day{"2026-12-14": {Lunch: menu.Meal{Dishes: []menu.Dish{{Name: menu.Same("Soup")}}}}}
+	store.Replace("a", "2026-12-14", "2026-12-14", soup)
+	s := &Server{Zone: zone, Store: store, Catalog: cat}
+
+	for requested, want := range map[string]string{
+		"foo":        "The day in this link couldn&#39;t be read. Showing Monday 14 December.",
+		"2026-02-30": "The day in this link couldn&#39;t be read. Showing Monday 14 December.",
+		"2026-14-12": "The day in this link couldn&#39;t be read. Showing Monday 14 December.",
+		"":           "No menus for Saturday 12 December. Showing Monday 14 December.",
+		"2026-12-14": "",
+	} {
+		p := s.buildPage("en", requested, "", now)
+		if !strings.Contains(string(p.Notice), want) || (want == "" && p.Notice != "") {
+			t.Errorf("?day=%s: notice %q, want %q", requested, p.Notice, want)
+		}
+		if p.Date != "2026-12-14" {
+			t.Errorf("?day=%s: shows %s, want 2026-12-14", requested, p.Date)
+		}
+	}
+	if p := s.buildPage("en", "foo", "", now); !strings.Contains(string(p.Notice), "Der Tag in diesem Link konnte nicht gelesen werden. Angezeigt wird Montag, 14. Dezember.") {
+		t.Errorf("German text missing: %q", p.Notice)
+	}
+}

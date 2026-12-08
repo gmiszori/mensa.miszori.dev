@@ -211,7 +211,9 @@ func (s *Server) buildPage(lang, requested, meal string, now time.Time) pageData
 
 	// Which day: the requested one, else today, else the next day with menus.
 	date := today
-	if _, err := time.Parse(time.DateOnly, requested); err == nil {
+	_, err := time.Parse(time.DateOnly, requested)
+	unreadable := requested != "" && err != nil // e.g. "?day=foo" or "2026-02-30" in a link
+	if err == nil {
 		date = requested
 	} else if !slices.Contains(dates, today) && len(dates) > 0 {
 		date = dates[0]
@@ -229,6 +231,8 @@ func (s *Server) buildPage(lang, requested, meal string, now time.Time) pageData
 	switch {
 	case len(dates) == 0:
 		p.Notice = tr("nothingYet")
+	case unreadable:
+		p.Notice = both(translate("en", "unreadableDay", longDay("en", day)), translate("de", "unreadableDay", longDay("de", day)))
 	case requested == "" && date != today:
 		todayTime, _ := time.ParseInLocation(time.DateOnly, today, s.Zone)
 		p.Notice = both(
