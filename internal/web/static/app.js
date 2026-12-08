@@ -17,6 +17,7 @@
   const root = document.documentElement;
   const allTexts = JSON.parse(body.dataset.texts || '{}'); // {en: {...}, de: {...}}
   const grid = document.getElementById('canteens');
+  const topbar = document.getElementById('topbar');
   const cards = [...document.querySelectorAll('.canteen')];
   // Decided here rather than by the server, because a page saved for offline use (sw.js) may
   // be shown on a later day.
@@ -42,7 +43,7 @@
     },
   };
   // On/off settings, saved as true or false.
-  const SWITCHES = ['open', 'near'];
+  const SWITCHES = ['open', 'near', 'search'];
 
   function readSettings() {
     let parsed = {};
@@ -532,10 +533,10 @@
     ], { duration: DURATION, easing: 'cubic-bezier(0.65, 0, 0.35, 1)' });
   }
 
-  // Where to scroll so that el sits in the middle of the area below the sticky toolbar; an
-  // element taller than that area starts right below the toolbar instead.
+  // Where to scroll so that el sits in the middle of the area below the top bar; an element
+  // taller than that area starts right below the bar instead. The bar counts only while shown.
   function centredScroll(el) {
-    const top = document.querySelector('.toolbar').getBoundingClientRect().bottom;
+    const top = Math.max(0, topbar.getBoundingClientRect().bottom);
     const rect = el.getBoundingClientRect();
     const room = window.innerHeight - top;
     const offset = rect.height > room - 16 ? top + 8 : top + (room - rect.height) / 2;
@@ -757,6 +758,7 @@
   function setMeal(meal) {
     state.meal = meal;
     showMealLabel();
+    placeWhen();
     // Switching day keeps the meal.
     for (const link of document.querySelectorAll('[data-day-link]')) {
       const url = new URL(link.href);
@@ -780,9 +782,71 @@
     button.addEventListener('click', () => setMeal(button.dataset.mealButton));
   }
 
+  // ---------- the top bar ----------
+  //
+  // Scrolling down slides the bar away, so the menus get the whole screen; scrolling up brings
+  // it back at once, with the settings in reach. It stays while the day picker is open or the
+  // search has the keyboard, and while a dish is opening (that scrolls the page itself).
+  // Direction changes count after TURN pixels, so a finger's jitter doesn't flick it.
+
+  const TURN = 12;
+  let lastY = window.scrollY;
+  let turnY = lastY;
+  let direction = 0;
+
+  function showBar(show) {
+    if (topbar.classList.contains('away') !== show) return;
+    topbar.classList.toggle('away', !show);
+    whenDock.classList.toggle('away', !show);
+    showBarOffset();
+  }
+
+  // How much of the window's top the bar covers, for what sticks under it (see app.css).
+  function showBarOffset() {
+    const away = topbar.classList.contains('away');
+    root.style.setProperty('--bar-offset', `${away ? 0 : topbar.offsetHeight}px`);
+  }
+
+  window.addEventListener('scroll', () => {
+    // The bounce past either end on iPhones scrolls too; it counts as being at that end.
+    const max = document.documentElement.scrollHeight - window.innerHeight;
+    const y = Math.min(Math.max(window.scrollY, 0), max);
+    const step = Math.sign(y - lastY);
+    if (step !== 0 && step !== direction) {
+      direction = step;
+      turnY = lastY;
+    }
+    lastY = y;
+    if (animating || !whenPanel.hidden || document.activeElement === searchInput) return;
+    if (y <= topbar.offsetHeight) showBar(true);
+    else if (direction > 0 && y - turnY > TURN) showBar(false);
+    else if (direction < 0 && turnY - y > TURN) showBar(true);
+  }, { passive: true });
+
+  // The day picker sits left of the settings button when it fits there with room to spare for
+  // the title; otherwise it moves to the dock, a floating button in the bottom right corner.
+  // Checked again whenever its text or the window's width changes.
+  const brand = topbar.querySelector('.brand');
+  const settingsButton = document.getElementById('open-settings');
+  const when = whenButton.closest('.when');
+  const whenDock = document.getElementById('when-dock');
+  function placeWhen() {
+    const row = topbar.querySelector('.site-header');
+    const padding = parseFloat(getComputedStyle(row).paddingLeft) + parseFloat(getComputedStyle(row).paddingRight);
+    const needed = brand.offsetWidth + 32 + whenButton.offsetWidth + 8 + settingsButton.offsetWidth;
+    const floats = needed > row.clientWidth - padding;
+    if (floats && when.parentElement !== whenDock) whenDock.append(when);
+    else if (!floats && when.parentElement === whenDock) settingsButton.before(when);
+  }
+  new ResizeObserver(() => {
+    placeWhen();
+    showBarOffset();
+  }).observe(topbar);
+
   // ---------- favourites and stars ----------
 
-  document.getElementById('search').addEventListener('input', (e) => {
+  const searchInput = document.getElementById('search');
+  searchInput.addEventListener('input', (e) => {
     state.query = e.target.value;
     apply();
   });
@@ -918,9 +982,20 @@
   const applySetting = {
     price: () => { showPrices(); applyBudget(); },
     theme: showTheme,
-    lang: () => { showLanguage(); showBudget(); },
+    lang: () => { showLanguage(); showBudget(); placeWhen(); },
     near: locate,
+    search: showSearch,
   };
+
+  // The search bar shows only when turned on; turning it off also ends a search.
+  function showSearch() {
+    root.toggleAttribute('data-search', settings.search === true);
+    if (settings.search !== true && state.query !== '') {
+      searchInput.value = '';
+      state.query = '';
+    }
+    apply();
+  }
 
   // Shows the saved settings in the sheet's buttons.
   function showSettingsSheet() {
@@ -1167,6 +1242,8 @@
   root.classList.remove('loading');
   lastLayout = '';
   placeCards(); // again, now that the cards can be measured
+  placeWhen();
+  document.fonts?.ready.then(placeWhen); // the title is measured in its own font
   setInterval(refreshStatus, 60 * 1000);
   if (settings.near === true) locate();
   keepOffline();

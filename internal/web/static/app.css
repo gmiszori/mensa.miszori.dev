@@ -107,26 +107,34 @@ button { cursor: pointer; }
 .mono { font-family: var(--font-mono); }
 .container { max-width: 1100px; margin: 0 auto; padding: 0 16px; }
 
-/* ---------- Header ---------- */
-.site-header {
-  display: flex; align-items: center; justify-content: space-between; gap: 12px;
-  padding: 16px 0 8px;
+/* ---------- Top bar: title, day picker, settings, and the search when turned on ---------- */
+/* It stays at the top, slides away while scrolling down (.away) and comes back on scrolling up;
+   app.js decides. Its background is frosted glass: the menus show through, blurred, so the
+   title stays readable over them. Browsers without the blur get the page's colour. */
+.topbar {
+  position: sticky; top: 0; z-index: 5; background: var(--bg);
+  transition: transform 0.25s cubic-bezier(0.2, 0, 0, 1);
 }
-.brand { font-weight: 700; font-size: 1.35rem; letter-spacing: -0.03em; text-decoration: none; color: var(--text); }
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .topbar {
+    background: color-mix(in srgb, var(--bg) 72%, transparent);
+    -webkit-backdrop-filter: saturate(180%) blur(16px); backdrop-filter: saturate(180%) blur(16px);
+  }
+}
+.topbar.away { transform: translateY(-100%); }
+.site-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 16px; }
+.brand { flex-shrink: 0; font-weight: 700; font-size: 1.35rem; letter-spacing: -0.03em; text-decoration: none; color: var(--text); white-space: nowrap; }
+.header-actions { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .icon-btn {
-  width: 40px; height: 40px; border-radius: var(--radius-pill); border: 1px solid var(--border);
+  flex-shrink: 0; width: 40px; height: 40px; border-radius: var(--radius-pill); border: 1px solid var(--border);
   background: transparent; display: grid; place-items: center; transition: var(--transition);
 }
 .icon-btn:hover { border-color: var(--text); }
 .icon-btn svg, .star svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 
-/* ---------- Sticky toolbar: search, and the day and meal picker ---------- */
-.toolbar {
-  position: sticky; top: 0; z-index: 5; background: var(--bg);
-  padding: 8px 0 12px; border-bottom: 1px solid var(--border);
-}
-.toolbar-inner { display: flex; align-items: center; gap: 8px; }
-.search-box { position: relative; flex: 1; min-width: 0; }
+.search-row { display: none; padding-bottom: 10px; }
+html[data-search] .search-row { display: block; }
+.search-box { position: relative; display: block; }
 .search-hint {
   position: absolute; left: 17px; right: 16px; top: 50%; transform: translateY(-50%); pointer-events: none;
   color: var(--text-sub); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
@@ -134,8 +142,20 @@ button { cursor: pointer; }
 .search:not(:placeholder-shown) + .search-hint { display: none; }
 
 .when { position: relative; flex-shrink: 0; }
+/* Where the title, the day picker and the settings button don't fit on one line, app.js moves
+   the picker here: a floating button in the bottom right corner, above the iPhone's home bar.
+   It slides away and back together with the top bar, and its panel opens upwards. */
+.when-dock {
+  position: fixed; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); z-index: 6;
+  transition: transform 0.25s cubic-bezier(0.2, 0, 0, 1);
+}
+.when-dock:empty { display: none; }
+.when-dock.away { transform: translateY(calc(100% + 32px + env(safe-area-inset-bottom, 0px))); }
+.when-dock .when-button { background: var(--bg); box-shadow: 0 4px 16px rgba(0, 0, 0, 0.16); }
+.when-dock .when-panel { top: auto; bottom: calc(100% + 8px); }
+/* As tall as the settings button (40px, borders included), so the two line up in the bar. */
 .when-button {
-  display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-radius: var(--radius-pill);
+  display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 14px; border-radius: var(--radius-pill);
   border: 1px solid var(--border); background: var(--pill-bg); font-size: 0.85rem; font-weight: 600;
   white-space: nowrap; transition: var(--transition);
 }
@@ -159,7 +179,7 @@ button { cursor: pointer; }
 .segmented button[aria-pressed='true'], .segmented a[aria-current='page'] { background: var(--text); color: var(--bg); }
 
 .search {
-  width: 100%; min-width: 0; padding: 10px 16px; border-radius: var(--radius-pill); border: 1px solid var(--border);
+  display: block; width: 100%; min-width: 0; padding: 10px 16px; border-radius: var(--radius-pill); border: 1px solid var(--border);
   background: var(--pill-bg); outline: none; transition: var(--transition);
 }
 .search:focus { border-color: var(--text); }

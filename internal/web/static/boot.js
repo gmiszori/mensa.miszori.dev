@@ -25,6 +25,8 @@
   if (settings.lang === 'en' || settings.lang === 'de') root.lang = settings.lang;
   else if ((navigator.languages?.[0] || navigator.language || '').toLowerCase().startsWith('de')) root.lang = 'de';
   if (settings.theme === 'light' || settings.theme === 'dark') root.dataset.theme = settings.theme;
+  // The search bar shows only for visitors who turned it on.
+  if (settings.search === true) root.dataset.search = '';
   root.classList.add('loading');
   setTimeout(() => root.classList.remove('loading'), 3000);
 })();

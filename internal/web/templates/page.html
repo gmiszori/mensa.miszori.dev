@@ -56,39 +56,43 @@
   <symbol id="i-download" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></symbol>
 </svg>
 
-<div class="container">
-  <header class="site-header">
+<!-- The top bar slides away while scrolling down and comes back on scrolling up (see app.js).
+     The day picker sits left of the settings button when both fit beside the title, and
+     otherwise moves to #when-dock, a floating button in the screen's bottom right corner. The
+     search row shows only when the visitor turned it on in the settings (boot.js sets
+     html[data-search] before anything is drawn). -->
+<header class="topbar" id="topbar">
+  <div class="container site-header">
     <a class="brand" href="/">Mensaplan Zürich</a>
-    <button class="icon-btn" type="button" id="open-settings" aria-label="{{call .T "settings"}}" data-i18n="aria-label:settings"><svg><use href="#i-settings"/></svg></button>
-  </header>
-</div>
-
-<div class="toolbar">
-  <div class="container toolbar-inner">
+    <div class="header-actions">
+      <div class="when">
+        <button class="when-button" type="button" id="when" aria-expanded="false" aria-controls="when-panel" aria-label="{{call .T "day"}}, {{call .T "meal"}}" data-i18n="aria-label:dayMeal">
+          <svg><use href="#i-calendar"/></svg><span>{{.DayLabel}} · <span data-meal-label="lunch"{{if eq .Meal "dinner"}} hidden{{end}}>{{call .B "lunch"}}</span><span data-meal-label="dinner"{{if ne .Meal "dinner"}} hidden{{end}}>{{call .B "dinner"}}</span></span>
+        </button>
+        <div class="when-panel" id="when-panel" hidden>
+          <div class="segmented" role="group" aria-label="{{call .T "meal"}}" data-i18n="aria-label:meal">
+            <button type="button" data-meal-button="lunch">{{call .B "lunch"}}</button>
+            <button type="button" data-meal-button="dinner">{{call .B "dinner"}}</button>
+          </div>
+          {{if .Days}}
+          <nav class="day-list" aria-label="{{call .T "day"}}" data-i18n="aria-label:day">
+            {{range .Days}}<a class="chip" href="/?day={{.Date}}" data-day-link{{if .Selected}} aria-current="page"{{end}}>{{.Label}}</a>{{end}}
+          </nav>
+          {{end}}
+        </div>
+      </div>
+      <button class="icon-btn" type="button" id="open-settings" aria-label="{{call .T "settings"}}" data-i18n="aria-label:settings"><svg><use href="#i-settings"/></svg></button>
+    </div>
+  </div>
+  <div class="container search-row">
     <!-- The hint is a span rather than a placeholder, so it shows in the visitor's language
          right away (see html[lang] in app.css). -->
     <label class="search-box">
       <input class="search" id="search" type="search" placeholder=" " autocomplete="off" aria-label="{{call .T "search"}}" data-i18n="aria-label:search">
       <span class="search-hint" aria-hidden="true">{{call .B "search"}}</span>
     </label>
-    <div class="when">
-      <button class="when-button" type="button" id="when" aria-expanded="false" aria-controls="when-panel" aria-label="{{call .T "day"}}, {{call .T "meal"}}" data-i18n="aria-label:dayMeal">
-        <svg><use href="#i-calendar"/></svg><span>{{.DayLabel}} · <span data-meal-label="lunch"{{if eq .Meal "dinner"}} hidden{{end}}>{{call .B "lunch"}}</span><span data-meal-label="dinner"{{if ne .Meal "dinner"}} hidden{{end}}>{{call .B "dinner"}}</span></span>
-      </button>
-      <div class="when-panel" id="when-panel" hidden>
-        <div class="segmented" role="group" aria-label="{{call .T "meal"}}" data-i18n="aria-label:meal">
-          <button type="button" data-meal-button="lunch">{{call .B "lunch"}}</button>
-          <button type="button" data-meal-button="dinner">{{call .B "dinner"}}</button>
-        </div>
-        {{if .Days}}
-        <nav class="day-list" aria-label="{{call .T "day"}}" data-i18n="aria-label:day">
-          {{range .Days}}<a class="chip" href="/?day={{.Date}}" data-day-link{{if .Selected}} aria-current="page"{{end}}>{{.Label}}</a>{{end}}
-        </nav>
-        {{end}}
-      </div>
-    </div>
   </div>
-</div>
+</header>
 
 <main class="container">
   <p class="notice" id="offline" hidden></p>
@@ -186,6 +190,8 @@
     <span class="endorse">by <a href="https://miszori.dev">miszori.dev</a><svg class="gm-tile" viewBox="0 0 64 64" aria-hidden="true"><path class="gm-bg" d="M14,0 h36 a14,14 0 0 1 14,14 v36 a14,14 0 0 1 -14,14 h-36 a14,14 0 0 1 -14,-14 v-36 a14,14 0 0 1 14,-14"/><path class="gm-letters" transform="translate(-0.0625 0.0625)" d="M21.4 42.3L21.4 42.3Q18.1 42.3 15.7 41Q13.4 39.7 12.1 37.4Q10.8 35.1 10.8 31.9L10.8 31.9Q10.8 28.9 12.1 26.5Q13.4 24.2 15.7 22.9Q18 21.6 21 21.6L21 21.6Q23.5 21.6 25.5 22.5Q27.4 23.4 28.7 24.9Q29.9 26.5 30.1 28.5L30.1 28.5L25.8 28.5Q25.5 26.9 24.2 25.9Q23 25 21.1 25L21.1 25Q19.3 25 18 25.8Q16.7 26.6 15.9 28.2Q15.2 29.7 15.2 31.9L15.2 31.9Q15.2 34.1 15.9 35.7Q16.7 37.3 18.1 38.1Q19.5 38.9 21.6 38.9L21.6 38.9Q23.2 38.9 24.4 38.5L24.4 38.5Q25.4 38.2 26 37.6L26 37.6L26 34.3L21.5 34.3L21.5 31L30.3 31L30.3 38.9Q28.7 40.6 26.5 41.4Q24.4 42.3 21.4 42.3ZM35.2 42L31.1 42L31.1 21.8L37.8 21.8L42.2 37L46.6 21.8L53.3 21.8L53.3 42L49.1 42L49.1 25.6L44.3 42L39.9 42L35.2 25.6L35.2 42Z"/></svg></span>
   </div>
 </footer>
+
+<div class="when-dock" id="when-dock"></div>
 
 <dialog class="sheet" id="settings">
   <div class="sheet-head">
@@ -287,6 +293,15 @@
         <button type="button" value="system" aria-pressed="true">{{call .B "themeSystem"}}</button>
         <button type="button" value="light" aria-pressed="false">{{call .B "themeLight"}}</button>
         <button type="button" value="dark" aria-pressed="false">{{call .B "themeDark"}}</button>
+      </div>
+    </div>
+  </div>
+  <div class="setting">
+    <div class="setting-head">
+      <h3>{{call .B "setSearch"}}</h3>
+      <div class="segmented" data-setting="search">
+        <button type="button" value="" aria-pressed="true">{{call .B "off"}}</button>
+        <button type="button" value="1" aria-pressed="false">{{call .B "on"}}</button>
       </div>
     </div>
   </div>
