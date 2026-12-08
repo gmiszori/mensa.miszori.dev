@@ -3,7 +3,8 @@
 // (canteens upload photos and last changes around then).
 //
 // A source that fails leaves the menus it delivered earlier untouched, so a website being
-// down for a while only means slightly older data, never an empty app. A source that answers
+// down for a while only means slightly older data, never an empty app. The same goes for a
+// FOOD2050 page that suddenly has no dishes for a week it had dishes for. A source that answers
 // but has no menus at all for three weeks counts as failed too: that happens when its API or
 // website changed, not because every canteen closed.
 package refresh
@@ -149,6 +150,11 @@ func (r *Refresher) refreshFood2050(ctx context.Context, monday time.Time) {
 				r.Log.Warn("FOOD2050 refresh failed, keeping previous menus", "canteen", c.ID, "week", weekStart.Format(time.DateOnly), "err", err)
 				continue
 			}
+			if page := r.suddenlyEmpty(c, weekStart, pageDishes); page != nil {
+				failures++
+				r.Log.Warn("FOOD2050 page suddenly has no dishes, keeping previous menus", "canteen", c.ID, "meal", page.Meal, "week", weekStart.Format(time.DateOnly), "url", page.URL)
+				continue
+			}
 			if days != nil {
 				loaded++
 				results = append(results, result{c.ID, weekStart, days})
@@ -209,6 +215,30 @@ func (r *Refresher) refreshFood2050(ctx context.Context, monday time.Time) {
 	if failures == 0 {
 		r.Store.MarkUpdated("food2050", time.Now())
 	}
+}
+
+// suddenlyEmpty returns the first of a canteen's pages that has no dishes in the week starting
+// at weekStart although the store has dishes for its meal in that week, or nil. Such a page is
+// most likely a broken answer (FOOD2050's CDN has served empty copies of full pages for an
+// hour), so the week counts as failed and keeps its menus. If the page stays empty, the source
+// goes stale; a menu that really moved is noticed that way.
+func (r *Refresher) suddenlyEmpty(c catalog.Canteen, weekStart time.Time, pageDishes map[string]int) *catalog.Food2050Page {
+	for i, page := range c.Food2050 {
+		if pageDishes[page.URL] > 0 {
+			continue
+		}
+		for d := range 7 {
+			day := r.Store.On(weekStart.AddDate(0, 0, d).Format(time.DateOnly))[c.ID]
+			meal := day.Lunch
+			if page.Meal == "dinner" {
+				meal = day.Dinner
+			}
+			if len(meal.Dishes) > 0 {
+				return &c.Food2050[i]
+			}
+		}
+	}
+	return nil
 }
 
 // food2050Week builds one canteen's menus for one week, and counts the dishes on each of its

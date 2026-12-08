@@ -228,3 +228,61 @@ func TestDetailCache(t *testing.T) {
 		t.Error("a dish without prices was cached")
 	}
 }
+
+// A page that had dishes for a week and suddenly comes back without any keeps the week's
+// menus and counts as failed, so the source goes stale if it lasts: FOOD2050's CDN has served
+// empty copies of full pages for an hour.
+func TestSuddenlyEmptyPage(t *testing.T) {
+	zone, _ := time.LoadLocation("Europe/Zurich")
+	store, err := menu.Open(filepath.Join(t.TempDir(), "menus.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	site := files{"/menu": "week-2026-10.html", "/other": "week-2026-10.html"}
+	client := food2050.New(&http.Client{Transport: site})
+	monday := time.Date(2026, 10, 26, 0, 0, 0, 0, zone)
+	items, err := client.Week(context.Background(), "https://app.food2050.ch/menu", monday)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, list := range items {
+		for _, it := range list {
+			store.CacheDetail(it.DetailURL, menu.Detail{Prices: menu.Prices{Student: 1}})
+		}
+	}
+	var logs bytes.Buffer
+	r := &Refresher{
+		Catalog: &catalog.Catalog{Canteens: []catalog.Canteen{
+			{ID: "a", Lunch: "11:00-14:00", Food2050: []catalog.Food2050Page{{URL: "https://app.food2050.ch/menu", Meal: "lunch"}}},
+			// Another canteen keeps its dishes, so the refresh has menus.
+			{ID: "b", Lunch: "11:00-14:00", Food2050: []catalog.Food2050Page{{URL: "https://app.food2050.ch/other", Meal: "lunch"}}},
+		}},
+		Store: store, Food2050: client, Zone: zone,
+		Log: slog.New(slog.NewTextHandler(&logs, nil)),
+	}
+	r.refreshFood2050(context.Background(), monday)
+	before := len(store.On("2026-10-26")["a"].Lunch.Dishes)
+	if before == 0 {
+		t.Fatal("the full page was not stored")
+	}
+	updated := store.Updated()["food2050"]
+	if updated.IsZero() {
+		t.Fatalf("the first refresh failed; log:\n%s", logs.String())
+	}
+
+	site["/menu"] = "week-empty-2026-12.html"
+	r.refreshFood2050(context.Background(), monday)
+	if got := len(store.On("2026-10-26")["a"].Lunch.Dishes); got != before {
+		t.Errorf("after an empty answer: %d dishes, want the %d from before", got, before)
+	}
+	if !store.Updated()["food2050"].Equal(updated) {
+		t.Error("an empty answer for a full week counted as a successful refresh")
+	}
+	if !strings.Contains(logs.String(), `msg="FOOD2050 page suddenly has no dishes, keeping previous menus" canteen=a meal=lunch week=2026-10-26`) {
+		t.Errorf("no warning; log:\n%s", logs.String())
+	}
+	// The weeks without dishes before stay as they are: they are not failures.
+	if strings.Contains(logs.String(), "week=2026-11-02") {
+		t.Errorf("a week that had no dishes before counted as failed; log:\n%s", logs.String())
+	}
+}
