@@ -1,6 +1,8 @@
 package web
 
 import (
+	"encoding/json"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -102,5 +104,41 @@ func TestSiteURL(t *testing.T) {
 	}
 	if got := (&Server{}).siteURL(r); got != "http://evil.example" {
 		t.Errorf("without a domain: %q", got)
+	}
+}
+
+// /healthz lists sources that haven't refreshed lately as "stale", and menu pages without
+// dishes as "empty". Both are [] when all is well, so a monitor can look for that.
+func TestHealth(t *testing.T) {
+	store, err := menu.Open(filepath.Join(t.TempDir(), "menus.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := &Server{Store: store, StaleAfter: 6 * time.Hour}
+	health := func() map[string]any {
+		w := httptest.NewRecorder()
+		s.health(w, httptest.NewRequest("GET", "/healthz", nil))
+		var out map[string]any
+		if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+
+	store.MarkUpdated("eth", time.Now())
+	store.MarkUpdated("food2050", time.Now().Add(-7*time.Hour))
+	got := health()
+	if fmt.Sprint(got["stale"]) != "[food2050]" || fmt.Sprint(got["empty"]) != "[]" {
+		t.Errorf("stale = %v, empty = %v; want [food2050] and []", got["stale"], got["empty"])
+	}
+	if !strings.Contains(fmt.Sprint(health()), "empty:[]") {
+		t.Errorf("empty must be [], not null: %v", got)
+	}
+
+	store.MarkUpdated("food2050", time.Now())
+	store.SetEmpty([]string{"uzh-obere-mensa/lunch"})
+	got = health()
+	if fmt.Sprint(got["stale"]) != "[]" || fmt.Sprint(got["empty"]) != "[uzh-obere-mensa/lunch]" {
+		t.Errorf("stale = %v, empty = %v; want [] and [uzh-obere-mensa/lunch]", got["stale"], got["empty"])
 	}
 }

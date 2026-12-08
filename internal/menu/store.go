@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"sync"
 	"time"
@@ -21,6 +22,7 @@ type Store struct {
 	mu     sync.RWMutex
 	data   storeData
 	photos map[string]string // PhotoKey -> photo URL, for every dish in the store
+	empty  []string          // menu pages without dishes, "canteen/meal"; not saved, see SetEmpty
 }
 
 // storeData is everything that gets written to the JSON file.
@@ -144,6 +146,22 @@ func (s *Store) MarkUpdated(source string, at time.Time) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.data.Updated[source] = at
+}
+
+// SetEmpty records the menu pages ("canteen/meal") that have loaded without dishes for several
+// refreshes in a row. It is kept in memory only: the refresher works it out again after a
+// restart.
+func (s *Store) SetEmpty(pages []string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.empty = slices.Clone(pages)
+}
+
+// Empty returns the pages recorded by SetEmpty.
+func (s *Store) Empty() []string {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return slices.Clone(s.empty)
 }
 
 // Updated returns when each source last refreshed successfully.

@@ -126,8 +126,11 @@ Browser ─► proxy ─► Caddy (HTTPS) ─► Mensaplan Zürich ◄───�
 Routes: `/` is the page (`?day=YYYY-MM-DD&meal=lunch|dinner`).
 `/photos/<key>.jpg` and `/photos/<key>-large.jpg` serve photos. `/healthz` answers while the
 server runs (Docker's health check uses it), shows the running version and lists sources that haven't refreshed for 6 hours
-as `stale`. It is public, so an outside uptime monitor can watch it too, and alert when it
-doesn't contain `"stale": []`.
+as `stale`. It also lists FOOD2050 menu pages that have loaded without any dishes in three
+refreshes in a row as `empty` (`canteen/meal`, e.g. `uzh-obere-mensa/lunch`): such a menu has
+most likely moved to a new address. Waiting for three refreshes (one to three hours) skips the
+few minutes in which FOOD2050 sometimes answers with empty weeks. It is public, so an outside uptime monitor can watch it too, and alert
+when it doesn't contain `"stale": []` (or `"empty": []`).
 
 ## Deploying
 
@@ -234,7 +237,8 @@ with a local certificate.
 
 Keep the server and the images up to date. ETH's API is called with the client id that ethz.ch
 itself uses. FOOD2050 is read from its website, so if the site changes, UZH menus stop updating
-while the tests still pass. Watch the logs for `FOOD2050 refresh failed`.
+while the tests still pass. Watch the logs for `FOOD2050 refresh failed` and `FOOD2050 canteen
+has no dishes`, or `/healthz` for `stale` and `empty`.
 
 ## License
 

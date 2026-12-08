@@ -73,8 +73,10 @@ func (f files) RoundTrip(r *http.Request) (*http.Response, error) {
 	return &http.Response{StatusCode: http.StatusOK, Header: http.Header{}, Body: io.NopCloser(bytes.NewReader(body)), Request: r}, nil
 }
 
-// A page that loads but has no dishes in any week is logged, so a menu that FOOD2050 moved
-// to another address is noticed. Pages with dishes are not.
+// A page that loads but has no dishes in any week is logged at once, and listed for /healthz
+// after emptyAfter refreshes in a row, so a menu that FOOD2050 moved to another address is
+// noticed but a few empty minutes are not. A page with dishes again drops off the list; one
+// whose canteen failed to load keeps its place.
 func TestEmptyFood2050Page(t *testing.T) {
 	zone, _ := time.LoadLocation("Europe/Zurich")
 	store, err := menu.Open(filepath.Join(t.TempDir(), "menus.json"))
@@ -102,18 +104,31 @@ func TestEmptyFood2050Page(t *testing.T) {
 		Catalog: &catalog.Catalog{Canteens: []catalog.Canteen{
 			{ID: "full", Lunch: "11:00-14:00", Food2050: []catalog.Food2050Page{{URL: "https://app.food2050.test/full", Meal: "lunch"}}},
 			{ID: "empty", Lunch: "11:00-14:00", Food2050: []catalog.Food2050Page{{URL: "https://app.food2050.test/empty", Meal: "lunch"}}},
+			{ID: "failing", Lunch: "11:00-14:00", Food2050: []catalog.Food2050Page{{URL: "https://app.food2050.test/failing", Meal: "lunch"}}},
+			{ID: "fixed", Lunch: "11:00-14:00", Food2050: []catalog.Food2050Page{{URL: "https://app.food2050.test/full", Meal: "lunch"}}},
 		}},
 		Store: store, Food2050: client, Zone: zone,
 		Log: slog.New(slog.NewTextHandler(&logs, nil)),
+		// Earlier refreshes found "failing" and "fixed" empty; "fixed" has dishes again now.
+		emptyRuns: map[string]int{"failing/lunch": emptyAfter, "fixed/lunch": emptyAfter},
 	}
-	r.refreshFood2050(context.Background(), monday)
+	for run := 1; run <= emptyAfter; run++ {
+		r.refreshFood2050(context.Background(), monday)
+		want := "[failing/lunch]"
+		if run == emptyAfter {
+			want = "[empty/lunch failing/lunch]"
+		}
+		if got := fmt.Sprint(store.Empty()); got != want {
+			t.Errorf("after refresh %d: empty pages = %s, want %s", run, got, want)
+		}
+	}
 
 	out := logs.String()
 	if !strings.Contains(out, `msg="FOOD2050 canteen has no dishes, check its URL" canteen=empty`) {
 		t.Errorf("no warning for the empty page; log:\n%s", out)
 	}
-	if strings.Contains(out, "canteen=full") {
-		t.Errorf("warning for the page with dishes; log:\n%s", out)
+	if strings.Contains(out, "no dishes, check its URL\" canteen=full") || strings.Contains(out, "no dishes, check its URL\" canteen=failing") {
+		t.Errorf("warning for a page with dishes or one that failed; log:\n%s", out)
 	}
 	if len(store.On("2026-10-26")["full"].Lunch.Dishes) == 0 {
 		t.Error("the page with dishes was not stored")

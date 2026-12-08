@@ -12,6 +12,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -32,7 +33,14 @@ type Refresher struct {
 	Photos   *photos.Handler // optional: its cached photos are pruned after each refresh
 	Zone     *time.Location  // Europe/Zurich
 	Log      *slog.Logger
+
+	emptyRuns map[string]int // "canteen/meal" -> refreshes in a row its FOOD2050 page had no dishes
 }
+
+// emptyAfter is how many refreshes in a row a FOOD2050 page must load without dishes before
+// /healthz lists it as empty (one to three hours). FOOD2050 sometimes answers with empty weeks
+// for a few minutes (seen around midnight), which shouldn't set off an alarm.
+const emptyAfter = 3
 
 // Run refreshes once, then on every full hour and at every opening time in today's menus,
 // until ctx is cancelled.
@@ -127,6 +135,9 @@ func (r *Refresher) refreshFood2050(ctx context.Context, monday time.Time) {
 	}
 	var results []result
 	failures, dishes := 0, 0
+	type emptyPage struct{ canteen, meal, url string }
+	var empty []emptyPage
+	unsure := map[string]bool{} // canteens whose pages didn't all load: emptiness unknown
 	for _, c := range r.Catalog.Canteens {
 		loaded := 0                 // weeks whose pages all loaded
 		perPage := map[string]int{} // page URL -> dishes in those weeks
@@ -151,11 +162,13 @@ func (r *Refresher) refreshFood2050(ctx context.Context, monday time.Time) {
 		}
 		// A page that loads but has no dishes in any week has most likely moved: FOOD2050
 		// sometimes moves a menu to a new address and leaves the old one empty.
-		if loaded == weeks {
-			for _, page := range c.Food2050 {
-				if perPage[page.URL] == 0 {
-					r.Log.Warn("FOOD2050 canteen has no dishes, check its URL", "canteen", c.ID, "meal", page.Meal, "weeks", weeks, "url", page.URL)
-				}
+		if loaded < weeks {
+			unsure[c.ID] = true
+			continue
+		}
+		for _, page := range c.Food2050 {
+			if perPage[page.URL] == 0 {
+				empty = append(empty, emptyPage{c.ID, page.Meal, page.URL})
 			}
 		}
 	}
@@ -163,6 +176,33 @@ func (r *Refresher) refreshFood2050(ctx context.Context, monday time.Time) {
 		r.Log.Warn("FOOD2050 refresh failed, keeping previous menus", "err", "no menus at all")
 		return
 	}
+	// Empty pages are logged at once, and listed by /healthz once they have been empty for
+	// emptyAfter refreshes in a row. A page with dishes starts counting again; one whose canteen
+	// failed to load keeps its count.
+	if r.emptyRuns == nil {
+		r.emptyRuns = map[string]int{}
+	}
+	isEmpty := map[string]bool{}
+	for _, p := range empty {
+		key := p.canteen + "/" + p.meal
+		isEmpty[key] = true
+		r.emptyRuns[key]++
+		r.Log.Warn("FOOD2050 canteen has no dishes, check its URL", "canteen", p.canteen, "meal", p.meal, "weeks", weeks, "refreshes", r.emptyRuns[key], "url", p.url)
+	}
+	var list []string
+	for _, c := range r.Catalog.Canteens {
+		for _, page := range c.Food2050 {
+			key := c.ID + "/" + page.Meal
+			if !isEmpty[key] && !unsure[c.ID] {
+				delete(r.emptyRuns, key)
+			}
+			if r.emptyRuns[key] >= emptyAfter {
+				list = append(list, key)
+			}
+		}
+	}
+	slices.Sort(list)
+	r.Store.SetEmpty(list)
 	for _, res := range results {
 		r.Store.Replace(res.canteen, res.weekStart.Format(time.DateOnly), res.weekStart.AddDate(0, 0, 6).Format(time.DateOnly), res.days)
 	}

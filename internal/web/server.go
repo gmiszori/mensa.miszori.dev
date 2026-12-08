@@ -110,7 +110,8 @@ func (s *Server) home(w http.ResponseWriter, r *http.Request) {
 // health answers as long as the server runs; Docker's health check uses it. It also says when
 // each source last refreshed, and lists as "stale" those that have not refreshed successfully
 // for StaleAfter (or never). Stale menus still count as healthy: restarting the container
-// would not bring a source back.
+// would not bring a source back. "empty" lists the FOOD2050 menu pages ("canteen/meal") that
+// have loaded without any dishes for three refreshes in a row: most likely moved to a new URL.
 func (s *Server) health(w http.ResponseWriter, r *http.Request) {
 	updated := s.Store.Updated()
 	stale := []string{}
@@ -119,7 +120,11 @@ func (s *Server) health(w http.ResponseWriter, r *http.Request) {
 			stale = append(stale, source)
 		}
 	}
-	writeJSON(w, map[string]any{"status": "ok", "version": s.Release, "stale": stale, "updated": updated, "days": s.Store.Dates()})
+	empty := s.Store.Empty()
+	if empty == nil {
+		empty = []string{} // [] rather than null, so a monitor can look for "empty": []
+	}
+	writeJSON(w, map[string]any{"status": "ok", "version": s.Release, "stale": stale, "empty": empty, "updated": updated, "days": s.Store.Dates()})
 }
 
 // ---- building the page ----
