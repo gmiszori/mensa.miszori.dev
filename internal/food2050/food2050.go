@@ -119,7 +119,12 @@ func (c *Client) Week(ctx context.Context, pageURL string, day time.Time) (map[s
 	return result, nil
 }
 
-// Detail returns the prices, photo URL and nutrition values on a dish's detail page.
+// errNoDish means a detail page loaded but held no dish: an error or empty page, not a dish
+// without prices.
+var errNoDish = errors.New("no dish on the page")
+
+// Detail returns the prices, photo URL and nutrition values on a dish's detail page. A page
+// without a dish is an error, so the caller keeps what it knew instead of blank values.
 func (c *Client) Detail(ctx context.Context, detailURL string) (menu.Detail, error) {
 	data, err := c.fetch(ctx, detailURL)
 	if err != nil {
@@ -134,16 +139,18 @@ func (c *Client) Detail(ctx context.Context, detailURL string) (menu.Detail, err
 		if json.Unmarshal(raw, &it) != nil {
 			continue
 		}
+		r := it.recipe()
+		if r == nil && len(it.Prices) == 0 {
+			continue
+		}
 		d := menu.Detail{Prices: prices(it)}
-		if r := it.recipe(); r != nil {
+		if r != nil {
 			d.Photo = r.ImageURL
 			d.Nutrition = r.Stats.nutrition()
 		}
-		if d != (menu.Detail{}) {
-			return d, nil
-		}
+		return d, nil
 	}
-	return menu.Detail{}, nil
+	return menu.Detail{}, fmt.Errorf("GET %s: %w", detailURL, errNoDish)
 }
 
 // recipe returns the dish the item serves, from whichever field the page uses.

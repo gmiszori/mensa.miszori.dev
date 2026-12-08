@@ -232,3 +232,13 @@ func TestOnlyOrigin(t *testing.T) {
 		}
 	}
 }
+
+// A detail page without a dish (an error or empty page) is an error, not a dish without data.
+func TestDetailWithoutDish(t *testing.T) {
+	site := httptest.NewServer(http.FileServer(http.Dir("testdata")))
+	defer site.Close()
+	_, err := newClient(site.Client(), site.URL).Detail(context.Background(), site.URL+"/week-empty-2026-12.html")
+	if !errors.Is(err, errNoDish) {
+		t.Errorf("err = %v, want %v", err, errNoDish)
+	}
+}

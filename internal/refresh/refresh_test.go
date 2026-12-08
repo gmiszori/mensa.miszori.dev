@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -132,5 +133,86 @@ func TestEmptyFood2050Page(t *testing.T) {
 	}
 	if len(store.On("2026-10-26")["full"].Lunch.Dishes) == 0 {
 		t.Error("the page with dishes was not stored")
+	}
+}
+
+// pages answers requests with the given bodies, by URL path, and counts the requests.
+type pages struct {
+	body     map[string][]byte
+	mu       sync.Mutex
+	requests map[string]int
+}
+
+func (p *pages) RoundTrip(r *http.Request) (*http.Response, error) {
+	p.mu.Lock()
+	p.requests[r.URL.Path]++
+	p.mu.Unlock()
+	body, ok := p.body[r.URL.Path]
+	if !ok {
+		return nil, fmt.Errorf("unexpected request %s", r.URL)
+	}
+	return &http.Response{StatusCode: http.StatusOK, Header: http.Header{}, Body: io.NopCloser(bytes.NewReader(body)), Request: r}, nil
+}
+
+// A page without a dish keeps what was cached for the dish, and a dish without prices isn't
+// cached, so prices published later still show.
+func TestDetailCache(t *testing.T) {
+	read := func(name string) []byte {
+		b, err := os.ReadFile(filepath.Join("..", "food2050", "testdata", name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return b
+	}
+	empty := read("week-empty-2026-12.html")
+	noPrices := []byte(`<script>self.__next_f.push([1,"0:{\"__typename\":\"OutletMenuItemDish\",\"prices\":[],\"served\":{\"name\":\"Dessert\",\"imageUrl\":\"https://storage.googleapis.com/dish-images-prod/dessert\"}}\n"])</script>`)
+	transport := &pages{requests: map[string]int{}, body: map[string][]byte{
+		"/failing": empty, "/failing-new": empty, "/no-prices": noPrices,
+	}}
+	store, err := menu.Open(filepath.Join(t.TempDir(), "menus.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	u := func(path string) string { return "https://app.food2050.ch" + path }
+	store.CacheDetail(u("/failing"), menu.Detail{Prices: menu.Prices{Student: 3}})
+
+	const date, today = "2026-10-20", "2026-10-19"
+	item := func(path, name string) food2050.Item {
+		return food2050.Item{DetailURL: u(path), Dish: menu.Dish{Name: menu.Same(name)}}
+	}
+	items := map[string][]food2050.Item{
+		date: {item("/failing-new", "Neu"), item("/no-prices", "Dessert")},
+		// today's pages are fetched on every refresh
+		today: {item("/failing", "Kaputt")},
+	}
+	r := &Refresher{Store: store, Food2050: food2050.New(&http.Client{Transport: transport}), Log: slog.New(slog.DiscardHandler)}
+	r.addDetails(context.Background(), items, today, "2026-10-20x")
+
+	prices, photos := map[string]float64{}, map[string]string{}
+	for _, list := range items {
+		for _, it := range list {
+			prices[it.DetailURL[len("https://app.food2050.ch"):]] = it.Dish.Prices.Student
+			photos[it.DetailURL[len("https://app.food2050.ch"):]] = it.Dish.Photo
+		}
+	}
+	if photos["/no-prices"] == "" {
+		t.Error("/no-prices: the page wasn't read (no photo)")
+	}
+	for path, want := range map[string]float64{
+		"/failing":     3, // failed: what was cached
+		"/failing-new": 0, // failed, nothing cached
+		"/no-prices":   0,
+	} {
+		if prices[path] != want {
+			t.Errorf("%s: student price %v, want %v", path, prices[path], want)
+		}
+	}
+	if d, _ := store.CachedDetail(u("/failing")); d.Prices.Student != 3 {
+		t.Errorf("/failing: cache overwritten with %+v", d)
+	}
+	for _, path := range []string{"/failing-new", "/no-prices"} {
+		if _, ok := store.CachedDetail(u(path)); ok {
+			t.Errorf("%s: cached without prices", path)
+		}
 	}
 }
