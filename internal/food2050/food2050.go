@@ -17,6 +17,7 @@ package food2050
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -32,13 +33,45 @@ import (
 // PhotoURL is where FOOD2050's dish photos are; the photo handler downloads only from here.
 const PhotoURL = "https://storage.googleapis.com/dish-images-prod/"
 
+// Origin is where FOOD2050's pages are. Pages are fetched only from here, redirects included,
+// so neither the links in a page's data nor a redirect can make the server call other
+// addresses, such as other containers.
+const Origin = "https://app.food2050.ch"
+
 // Client fetches pages. Use New.
 type Client struct {
-	http *http.Client
+	http   *http.Client
+	origin *url.URL
 }
 
-// New returns a client.
-func New(httpClient *http.Client) *Client { return &Client{http: httpClient} }
+// New returns a client for the pages on Origin.
+func New(httpClient *http.Client) *Client { return newClient(httpClient, Origin) }
+
+// newClient returns a client for the pages on origin (a test server in tests).
+func newClient(httpClient *http.Client, origin string) *Client {
+	o, err := url.Parse(origin)
+	if err != nil {
+		panic(err)
+	}
+	c := &Client{origin: o}
+	client := *httpClient
+	client.CheckRedirect = func(req *http.Request, via []*http.Request) error {
+		if len(via) >= 10 {
+			return errors.New("stopped after 10 redirects")
+		}
+		if !c.allowed(req.URL) {
+			return fmt.Errorf("redirect to %s refused: not on %s", req.URL, c.origin)
+		}
+		return nil
+	}
+	c.http = &client
+	return c
+}
+
+// allowed reports whether u is on the client's origin: same scheme, host and port.
+func (c *Client) allowed(u *url.URL) bool {
+	return u.Scheme == c.origin.Scheme && u.Host == c.origin.Host
+}
 
 // Item is one dish from a weekly page, plus the detail page that has its prices.
 type Item struct {
@@ -310,8 +343,12 @@ func (d *dish) toDish() (menu.Dish, bool) {
 
 // fetch downloads a page and returns its embedded Next.js data.
 func (c *Client) fetch(ctx context.Context, pageURL string) (*nextData, error) {
-	if _, err := url.Parse(pageURL); err != nil {
+	u, err := url.Parse(pageURL)
+	if err != nil {
 		return nil, err
+	}
+	if !c.allowed(u) {
+		return nil, fmt.Errorf("GET %s refused: not on %s", pageURL, c.origin)
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, pageURL, nil)
 	if err != nil {

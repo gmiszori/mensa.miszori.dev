@@ -7,7 +7,9 @@ import (
 	"math"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -41,7 +43,7 @@ func TestWeekAndPrices(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			site := httptest.NewServer(http.FileServer(http.Dir("testdata")))
 			defer site.Close()
-			client := New(site.Client())
+			client := newClient(site.Client(), site.URL)
 			monday, _ := time.Parse(time.DateOnly, c.monday)
 
 			days, err := client.Week(context.Background(), site.URL+"/"+c.week, monday)
@@ -187,5 +189,46 @@ func TestPageDataReferenceLoop(t *testing.T) {
 	}
 	if len(got) != 1 || string(got[0]) != `{"__typename":"T","x":{"y":{"z":null}}}` {
 		t.Errorf("got %s", got)
+	}
+}
+
+// Pages are fetched only from FOOD2050's origin: not from other addresses in a page's data,
+// and not after a redirect to another address.
+func TestOnlyOrigin(t *testing.T) {
+	var otherHits atomic.Int32
+	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		otherHits.Add(1)
+		http.ServeFile(w, r, "testdata/detail-2026-10.html")
+	}))
+	defer other.Close()
+	site := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, other.URL+"/detail", http.StatusFound)
+	}))
+	defer site.Close()
+
+	c := newClient(site.Client(), site.URL)
+	if _, err := c.Detail(context.Background(), other.URL+"/detail"); err == nil {
+		t.Error("fetched a page from another address")
+	}
+	if _, err := c.Detail(context.Background(), site.URL+"/moved"); err == nil {
+		t.Error("followed a redirect to another address")
+	}
+	if n := otherHits.Load(); n != 0 {
+		t.Errorf("the other address got %d requests", n)
+	}
+
+	real := New(http.DefaultClient)
+	for u, want := range map[string]bool{
+		"https://app.food2050.ch/de/zfv/universitat-zurich~campus-irchel/mensa/menu/week/mittagsverpflegung": true,
+		"http://app.food2050.ch/de/zfv/x":     false, // not HTTPS
+		"https://app.food2050.ch.evil.test/x": false,
+		"https://app.food2050.ch@evil.test/x": false, // the host is evil.test
+		"http://127.0.0.1:8080/healthz":       false,
+		"http://169.254.169.254/latest/":      false,
+	} {
+		parsed, _ := url.Parse(u)
+		if got := real.allowed(parsed); got != want {
+			t.Errorf("allowed(%s) = %v, want %v", u, got, want)
+		}
 	}
 }

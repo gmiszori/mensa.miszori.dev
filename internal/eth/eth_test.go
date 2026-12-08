@@ -5,6 +5,7 @@ import (
 	"math"
 	"net/http"
 	"net/http/httptest"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -86,5 +87,27 @@ func TestPlaceholderNutrition(t *testing.T) {
 	m := meal{Energy: "105", Fat: "0", Saturates: "0", Carbohydrates: "0", Sugar: "0", Protein: "0", Salt: "0"}
 	if n := m.nutrition(); n != nil {
 		t.Errorf("energy without fat, carbohydrates or protein: got %+v, want nil", n)
+	}
+}
+
+// A redirect away from the API's host is not followed.
+func TestRedirectElsewhereRefused(t *testing.T) {
+	var otherHits atomic.Int32
+	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		otherHits.Add(1)
+		http.ServeFile(w, r, "testdata/rotas-en.json")
+	}))
+	defer other.Close()
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, other.URL+r.URL.Path+"?"+r.URL.RawQuery, http.StatusFound)
+	}))
+	defer api.Close()
+
+	monday := time.Date(2026, 10, 12, 0, 0, 0, 0, time.UTC)
+	if _, err := New(api.Client(), api.URL).Menus(context.Background(), monday, monday); err == nil {
+		t.Error("menus from a redirect to another address were accepted")
+	}
+	if n := otherHits.Load(); n != 0 {
+		t.Errorf("the other address got %d requests", n)
 	}
 }

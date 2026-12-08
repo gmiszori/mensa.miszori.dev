@@ -9,6 +9,7 @@ package eth
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -34,9 +35,24 @@ type Client struct {
 	base string
 }
 
-// New returns a client for the ETH API at base (normally BaseURL).
+// New returns a client for the ETH API at base (normally BaseURL). Redirects are followed only
+// within base's host, so a redirect can't make the server call other addresses.
 func New(httpClient *http.Client, base string) *Client {
-	return &Client{http: httpClient, base: strings.TrimRight(base, "/")}
+	api, err := url.Parse(base)
+	if err != nil {
+		panic(err)
+	}
+	client := *httpClient
+	client.CheckRedirect = func(req *http.Request, via []*http.Request) error {
+		if len(via) >= 10 {
+			return errors.New("stopped after 10 redirects")
+		}
+		if req.URL.Scheme != api.Scheme || req.URL.Host != api.Host {
+			return fmt.Errorf("redirect to %s refused: not on %s", req.URL, api.Host)
+		}
+		return nil
+	}
+	return &Client{http: &client, base: strings.TrimRight(base, "/")}
 }
 
 // Menus returns the menus of all facilities for the days from..to (inclusive), as

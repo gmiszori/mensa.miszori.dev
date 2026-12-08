@@ -89,7 +89,7 @@ func TestEmptyFood2050Page(t *testing.T) {
 	}})
 	monday := time.Date(2026, 10, 26, 0, 0, 0, 0, zone)
 	// The dishes' detail pages count as fetched already, so they aren't requested.
-	items, err := client.Week(context.Background(), "https://app.food2050.test/full", monday)
+	items, err := client.Week(context.Background(), "https://app.food2050.ch/full", monday)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -102,10 +102,10 @@ func TestEmptyFood2050Page(t *testing.T) {
 	var logs bytes.Buffer
 	r := &Refresher{
 		Catalog: &catalog.Catalog{Canteens: []catalog.Canteen{
-			{ID: "full", Lunch: "11:00-14:00", Food2050: []catalog.Food2050Page{{URL: "https://app.food2050.test/full", Meal: "lunch"}}},
-			{ID: "empty", Lunch: "11:00-14:00", Food2050: []catalog.Food2050Page{{URL: "https://app.food2050.test/empty", Meal: "lunch"}}},
-			{ID: "failing", Lunch: "11:00-14:00", Food2050: []catalog.Food2050Page{{URL: "https://app.food2050.test/failing", Meal: "lunch"}}},
-			{ID: "fixed", Lunch: "11:00-14:00", Food2050: []catalog.Food2050Page{{URL: "https://app.food2050.test/full", Meal: "lunch"}}},
+			{ID: "full", Lunch: "11:00-14:00", Food2050: []catalog.Food2050Page{{URL: "https://app.food2050.ch/full", Meal: "lunch"}}},
+			{ID: "empty", Lunch: "11:00-14:00", Food2050: []catalog.Food2050Page{{URL: "https://app.food2050.ch/empty", Meal: "lunch"}}},
+			{ID: "failing", Lunch: "11:00-14:00", Food2050: []catalog.Food2050Page{{URL: "https://app.food2050.ch/failing", Meal: "lunch"}}},
+			{ID: "fixed", Lunch: "11:00-14:00", Food2050: []catalog.Food2050Page{{URL: "https://app.food2050.ch/full", Meal: "lunch"}}},
 		}},
 		Store: store, Food2050: client, Zone: zone,
 		Log: slog.New(slog.NewTextHandler(&logs, nil)),
