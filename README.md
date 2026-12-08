@@ -14,9 +14,11 @@ database and no accounts. The code was written with AI under my direction.
 ## Features
 
 - **Every menu on one page.** 34 canteens from ETH Zurich and the ZFV (UZH and others), with
-  real prices for students, staff and external guests.
+  real prices for students, staff and external guests. Each dish shows its diet as an icon and
+  the counter it is served at.
 - **Dish details.** Tap a dish to see its photo large, its ingredients and allergens. Only one
-  dish is open at a time, centred on the screen.
+  dish is open at a time, centred on the screen. The Expanded dishes setting opens all of them
+  instead.
 - **Nutrition values.** An opened dish shows its kcal, carbohydrates, fat and protein per 100 g,
   and the portion's weight where the canteen publishes it. "All values" adds saturates, sugars,
   fibre and salt.
@@ -29,8 +31,9 @@ database and no accounts. The code was written with AI under my direction.
   each visit; it is never stored or sent.
 - **Favourites and starred dishes.** A starred canteen stays at the top of the page. A starred
   dish is listed first and marked wherever it is on the menu, on any day.
-- **Any day, lunch or dinner.** The calendar button next to the search shows menus up to two
-  weeks ahead. After 15:00 it switches to dinner on its own.
+- **Any day, lunch or dinner.** The calendar button in the top bar shows menus up to two weeks
+  ahead. After 15:00 it switches to dinner on its own. A search bar can be turned on in the
+  settings.
 - **No account, nothing sent.** Settings stay in your browser (localStorage) and never reach the
   server: there are no cookies.
 - **German and English, light and dark.** The language follows the browser until you pick one.
