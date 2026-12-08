@@ -181,16 +181,17 @@ type mealView struct {
 }
 
 type dishView struct {
-	NameEN, NameDE               string // for app.js to recognise starred dishes
-	Name, Description, DietLabel template.HTML
-	Line                         template.HTML // the counter's label, see lineLabel; "" for none
-	Diet                         string
-	Allergens                    template.HTML // display names, comma separated
-	AllergenIDs                  string        // space separated, for app.js to hide dishes
-	Per100g                      bool
-	Prices                       menu.Prices
-	Photo                        string
-	Order                        int // position on the source's menu
+	NameEN, NameDE    string // for app.js to recognise starred dishes
+	Name, Description template.HTML
+	DietIcon          template.HTML // see dietIcon; "" when the diet is unknown
+	Line              template.HTML // the counter's label, see lineLabel; "" for none
+	Diet              string
+	Allergens         template.HTML // display names, comma separated
+	AllergenIDs       string        // space separated, for app.js to hide dishes
+	Per100g           bool
+	Prices            menu.Prices
+	Photo             string
+	Order             int // position on the source's menu
 	// Nutrition values per 100 g for app.js, see nutrients; "" when the source published
 	// none. PortionGrams is the portion's weight, "" when unknown.
 	Nutrition, PortionGrams string
@@ -324,7 +325,7 @@ func (s *Server) canteenView(c catalog.Canteen, day menu.Day) canteenView {
 				Description: both(d.Description.In("en"), d.Description.In("de")),
 				Line:        lineLabel(d),
 				Diet:        d.Diet,
-				DietLabel:   both(dietNames["en"][d.Diet], dietNames["de"][d.Diet]),
+				DietIcon:    dietIcon(d.Diet),
 				Allergens:   both(strings.Join(en, ", "), strings.Join(de, ", ")),
 				AllergenIDs: strings.Join(d.Allergens, " "),
 				Per100g:     d.Per100g,
@@ -490,4 +491,26 @@ func repeats(line, name string) bool {
 	}
 	l := words(line)
 	return strings.TrimSpace(l) != "" && strings.Contains(words(name), l)
+}
+
+// dietIcon is the diet's icon from the page's sprite, shown before the dish's name. Its name
+// is the icon's tooltip and what screen readers say, in each language.
+func dietIcon(diet string) template.HTML {
+	en, de := dietNames["en"][diet], dietNames["de"][diet]
+	if en == "" {
+		return ""
+	}
+	icon := func(lang, name string) string {
+		attr := ""
+		if lang != "" {
+			attr = ` lang="` + lang + `"`
+		}
+		name = html.EscapeString(name)
+		return `<span class="diet-icon"` + attr + ` role="img" aria-label="` + name + `" title="` + name + `">` +
+			`<svg aria-hidden="true"><use href="#diet-` + diet + `"/></svg></span>`
+	}
+	if en == de {
+		return template.HTML(icon("", en))
+	}
+	return template.HTML(icon("en", en) + icon("de", de))
 }

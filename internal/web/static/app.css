@@ -242,23 +242,27 @@ details.expanded .dish-row.has-photo { grid-template-columns: 1fr auto; }
   letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-sub); white-space: nowrap; }
 .dish[data-starred] .starred-mark { display: inline; }
 .dish-name, .dish-desc { min-width: 0; }
-/* The description runs under the name and the diet tag under the price. A closed dish shows
-   two lines of the description, an opened one all of it. */
+/* The description runs under the name. A closed dish shows two lines of it, an opened one all
+   of it. */
 .dish-desc { grid-column: -3; }
-.dish-tags { grid-column: -2; }
 .dish-desc { color: var(--text-sub); font-size: 0.85rem; line-height: 1.4;
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
 .dish details[open] .dish-desc { display: block; overflow: visible; }
 .price { font-variant-numeric: tabular-nums; font-size: 0.95rem; font-weight: 600; text-align: right; white-space: nowrap; }
 .price small { font-size: inherit; color: var(--text-sub); }
-.dish-tags { display: flex; gap: 6px; align-items: flex-start; justify-content: flex-end; padding-top: 2px; }
-.dish-tags:empty { display: none; }
-/* Each diet has its own colour, so vegan and meat tell apart at a glance. */
-.tag { font-size: 0.72rem; font-weight: 600; background: var(--line); color: var(--text); padding: 1px 8px; border-radius: var(--radius-pill); }
-.dish[data-diet='vegan'] .tag { background: var(--diet-vegan-bg); color: var(--diet-vegan); }
-.dish[data-diet='vegetarian'] .tag { background: var(--diet-veggie-bg); color: var(--diet-veggie); }
-.dish[data-diet='meat'] .tag { background: var(--diet-meat-bg); color: var(--diet-meat); }
-.dish[data-diet='fish'] .tag { background: var(--diet-fish-bg); color: var(--diet-fish); }
+/* The diet's icon before the name: a square in the diet's own colour, as tall as the letters
+   (1em), so vegan and meat tell apart at a glance. Its centre sits at half the capitals' height:
+   with overflow hidden, an inline-block's baseline is its bottom edge, so lowering that edge by
+   half the icon and raising it by half a capital centres it on the capitals. Browsers without
+   the cap unit keep the fallback, worked out for Instrument Sans (capitals 0.7em). */
+.diet-icon { display: inline-block; overflow: hidden; box-sizing: border-box; width: 1em; height: 1em; padding: 0.125em;
+  margin-right: 0.35em; vertical-align: -0.15em; vertical-align: calc(0.5cap - 0.5em);
+  border-radius: 3px; background: var(--line); color: var(--text); }
+.diet-icon svg { display: block; width: 100%; height: 100%; fill: currentColor; }
+.dish[data-diet='vegan'] .diet-icon { background: var(--diet-vegan-bg); color: var(--diet-vegan); }
+.dish[data-diet='vegetarian'] .diet-icon { background: var(--diet-veggie-bg); color: var(--diet-veggie); }
+.dish[data-diet='meat'] .diet-icon { background: var(--diet-meat-bg); color: var(--diet-meat); }
+.dish[data-diet='fish'] .diet-icon { background: var(--diet-fish-bg); color: var(--diet-fish); }
 
 .dish-detail { padding: 0 0 12px; font-size: 0.85rem; color: var(--text-muted); display: grid; gap: 6px; }
 .dish-detail dt { font-size: 0.8rem; font-weight: 600; color: var(--text-sub); }
