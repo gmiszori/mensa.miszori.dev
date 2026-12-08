@@ -2,6 +2,7 @@ package food2050
 
 import (
 	"encoding/json"
+	"fmt"
 	"regexp"
 	"slices"
 	"sort"
@@ -102,19 +103,37 @@ func parseRows(text string) *nextData {
 	return d
 }
 
+// maxValues is how many values (objects, lists, strings, numbers) the objects that one call
+// of find returns may hold in all, counting every copy of a referenced object. A real page
+// needs a few thousand. Without a limit, a page whose rows point at the same rows over and over
+// would expand exponentially and hang the refresh.
+const maxValues = 200_000
+
+// maxDepth is how deeply objects may nest, references included. Real pages stay far below it.
+const maxDepth = 100
+
+var errTooLarge = fmt.Errorf("page data expands to more than %d values", maxValues)
+
 // find returns, as JSON, every object whose "__typename" is one of typenames, with all
-// references inside it replaced by the objects they point to.
-func (d *nextData) find(typenames ...string) []json.RawMessage {
+// references inside it replaced by the objects they point to. It fails if those objects
+// would hold more than maxValues values.
+func (d *nextData) find(typenames ...string) ([]json.RawMessage, error) {
+	r := &resolver{d: d, done: map[string]resolved{}, active: map[string]bool{}}
 	var out []json.RawMessage
-	var walk func(v any)
-	walk = func(v any) {
+	total := 0
+	var walk func(v any) error
+	walk = func(v any) error {
 		switch v := v.(type) {
 		case map[string]any:
 			if name, ok := v["__typename"].(string); ok && slices.Contains(typenames, name) {
-				if raw, err := json.Marshal(d.resolve(v, 0)); err == nil {
+				obj, n := r.resolve(v, 0)
+				if total += n; total > maxValues {
+					return errTooLarge
+				}
+				if raw, err := json.Marshal(obj); err == nil {
 					out = append(out, raw)
 				}
-				return
+				return nil
 			}
 			keys := make([]string, 0, len(v))
 			for k := range v {
@@ -122,46 +141,87 @@ func (d *nextData) find(typenames ...string) []json.RawMessage {
 			}
 			sort.Strings(keys)
 			for _, k := range keys {
-				walk(v[k])
+				if err := walk(v[k]); err != nil {
+					return err
+				}
 			}
 		case []any:
 			for _, x := range v {
-				walk(x)
+				if err := walk(x); err != nil {
+					return err
+				}
 			}
 		}
+		return nil
 	}
 	for _, id := range d.order {
-		walk(d.rows[id])
+		if err := walk(d.rows[id]); err != nil {
+			return nil, err
+		}
 	}
-	return out
+	return out, nil
 }
 
-// resolve returns a copy of v with every reference replaced by its target. depth stops
-// endless loops in case references ever point at each other.
-func (d *nextData) resolve(v any, depth int) any {
-	if depth > 40 {
-		return nil
+// resolver replaces references with their targets for one call of find.
+type resolver struct {
+	d      *nextData
+	done   map[string]resolved // reference -> what it resolved to, so each is resolved once
+	active map[string]bool     // references being resolved: meeting one of them again is a loop
+}
+
+type resolved struct {
+	v any
+	n int // how many values v holds, counting copies
+}
+
+// resolve returns a copy of v with every reference replaced by its target, and how many values
+// that copy holds. A reference met again is not resolved again: its result is reused (and
+// counted again). A loop of references, or nesting deeper than maxDepth, becomes nil. Once
+// the count passes maxValues, resolve stops early: the caller fails anyway.
+func (r *resolver) resolve(v any, depth int) (any, int) {
+	if depth > maxDepth {
+		return nil, 1
 	}
 	switch v := v.(type) {
 	case string:
-		if isRef(v) {
-			return d.resolve(d.lookup(v, depth), depth+1)
+		if !isRef(v) {
+			return v, 1
 		}
-		return v
+		if res, ok := r.done[v]; ok {
+			return res.v, res.n
+		}
+		if r.active[v] {
+			return nil, 1
+		}
+		r.active[v] = true
+		out, n := r.resolve(r.d.lookup(v, 0), depth+1)
+		delete(r.active, v)
+		r.done[v] = resolved{out, n}
+		return out, n
 	case map[string]any:
 		out := make(map[string]any, len(v))
+		n := 1
 		for k, x := range v {
-			out[k] = d.resolve(x, depth+1)
+			var xn int
+			out[k], xn = r.resolve(x, depth+1)
+			if n += xn; n > maxValues {
+				break
+			}
 		}
-		return out
+		return out, n
 	case []any:
 		out := make([]any, len(v))
+		n := 1
 		for i, x := range v {
-			out[i] = d.resolve(x, depth+1)
+			var xn int
+			out[i], xn = r.resolve(x, depth+1)
+			if n += xn; n > maxValues {
+				break
+			}
 		}
-		return out
+		return out, n
 	default:
-		return v
+		return v, 1
 	}
 }
 

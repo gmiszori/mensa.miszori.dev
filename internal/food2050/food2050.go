@@ -58,9 +58,13 @@ func (c *Client) Week(ctx context.Context, pageURL string, day time.Time) (map[s
 	monday := day.AddDate(0, 0, -((int(day.Weekday()) + 6) % 7)).Format(time.DateOnly)
 	sunday := day.AddDate(0, 0, 6-((int(day.Weekday())+6)%7)).Format(time.DateOnly)
 
+	days, err := data.find("OutletMenuChannelCalendarRangeDay", "OutletMenuCategoryCalendarRangeDay")
+	if err != nil {
+		return nil, fmt.Errorf("GET %s: %w", u, err)
+	}
 	result := map[string][]Item{}
 	seen := map[string]bool{} // the same item can appear in the data more than once
-	for _, raw := range data.find("OutletMenuChannelCalendarRangeDay", "OutletMenuCategoryCalendarRangeDay") {
+	for _, raw := range days {
 		var d weekDay
 		if json.Unmarshal(raw, &d) != nil || len(d.From.DateLocal) < 10 {
 			continue
@@ -88,7 +92,11 @@ func (c *Client) Detail(ctx context.Context, detailURL string) (menu.Detail, err
 	if err != nil {
 		return menu.Detail{}, err
 	}
-	for _, raw := range data.find("OutletMenuItemDish") {
+	items, err := data.find("OutletMenuItemDish")
+	if err != nil {
+		return menu.Detail{}, fmt.Errorf("GET %s: %w", detailURL, err)
+	}
+	for _, raw := range items {
 		var it menuItem
 		if json.Unmarshal(raw, &it) != nil {
 			continue

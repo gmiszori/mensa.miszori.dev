@@ -2,6 +2,8 @@ package food2050
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"math"
 	"net/http"
 	"net/http/httptest"
@@ -146,5 +148,44 @@ func TestTextRowLength(t *testing.T) {
 		if d := parseRows(text); len(d.rows) != 0 {
 			t.Errorf("%q: rows %v, want none", text, d.rows)
 		}
+	}
+}
+
+// Rows that point at the same rows over and over would expand exponentially (3^21 copies
+// here, in under 500 bytes). find must give up quickly instead of hanging the refresh.
+func TestPageDataExpansionIsBounded(t *testing.T) {
+	var b strings.Builder
+	b.WriteString(`0:{"__typename":"OutletMenuItemDish","x":"$1"}` + "\n")
+	for i := 1; i <= 0x15; i++ {
+		next := fmt.Sprintf("$%x", i+1)
+		fmt.Fprintf(&b, "%x:[%q,%q,%q]\n", i, next, next, next)
+	}
+	b.WriteString(`16:"leaf"` + "\n")
+	d := parseRows(b.String())
+
+	done := make(chan error, 1)
+	go func() {
+		_, err := d.find("OutletMenuItemDish")
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		if !errors.Is(err, errTooLarge) {
+			t.Errorf("err = %v, want %v", err, errTooLarge)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("find still running after 5 s")
+	}
+}
+
+// References that point at each other end as null instead of looping.
+func TestPageDataReferenceLoop(t *testing.T) {
+	d := parseRows(`0:{"__typename":"T","x":"$1"}` + "\n" + `1:{"y":"$2"}` + "\n" + `2:{"z":"$1"}` + "\n")
+	got, err := d.find("T")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || string(got[0]) != `{"__typename":"T","x":{"y":{"z":null}}}` {
+		t.Errorf("got %s", got)
 	}
 }
