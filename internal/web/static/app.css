@@ -27,6 +27,7 @@
   --border: #bdbdbd;
   --pill-bg: rgba(0, 0, 0, 0.04);
   --green-mark: #19c37d;
+  --red-mark: #e5484d; /* the closed dot */
   --green-band: #e3f8ee;
   --diet-vegan: #0b7a4b;
   --diet-vegan-bg: #e3f8ee;
@@ -56,6 +57,7 @@
     --border: #4a4a4a;
     --pill-bg: rgba(255, 255, 255, 0.06);
     --green-mark: #3ddc97;
+    --red-mark: #ff6369;
     --green-band: #062e1f;
     --diet-vegan: #5ef0ac;
     --diet-vegan-bg: #0a3324;
@@ -77,6 +79,7 @@
   --border: #4a4a4a;
   --pill-bg: rgba(255, 255, 255, 0.06);
   --green-mark: #3ddc97;
+  --red-mark: #ff6369;
   --green-band: #062e1f;
   --diet-vegan: #5ef0ac;
   --diet-vegan-bg: #0a3324;
@@ -195,7 +198,9 @@ button { cursor: pointer; }
 .canteen .dishes { margin-top: 8px; }
 .status { font-size: 0.78rem; font-weight: 600; color: var(--text-sub); white-space: nowrap; padding-top: 3px; }
 .status.open { color: var(--text); }
-.status.open::before { content: ''; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--green-mark); margin-right: 6px; vertical-align: 1px; }
+.status::before { content: ''; display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 6px; vertical-align: 1px; }
+.status.open::before { background: var(--green-mark); }
+.status.closed::before { background: var(--red-mark); }
 
 .star { border: 0; background: transparent; color: var(--text-sub); padding: 2px; border-radius: var(--radius-pill); line-height: 0; transition: var(--transition); }
 .star:hover { color: var(--text); }
