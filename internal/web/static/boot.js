@@ -3,8 +3,9 @@
 //
 // The visitor's settings live only in this browser (localStorage "mp"); the server never sees
 // them. app.js applies the rest of them (filters, prices, favourites, starred dishes) and then
-// swaps the placeholder cards for the menus. If it does not get that far, the menus appear
-// after 3 seconds anyway.
+// shows the menus. Until then they are hidden; placeholder cards show in their place only once
+// the wait is long enough to notice. If app.js does not get that far, the menus appear after
+// 3 seconds anyway.
 (() => {
   'use strict';
   const root = document.documentElement;
@@ -27,6 +28,16 @@
   if (settings.theme === 'light' || settings.theme === 'dark') root.dataset.theme = settings.theme;
   // The search bar shows only for visitors who turned it on.
   if (settings.search === true) root.dataset.search = '';
+  // So does the footer, unless the visitor removed it.
+  if (settings.noFooter === true) root.dataset.noFooter = '';
   root.classList.add('loading');
+  // Opened by picking a day (see app.js): the menus rise into place out of the placeholders.
+  try {
+    if (sessionStorage.getItem('mp-arrive')) {
+      sessionStorage.removeItem('mp-arrive');
+      root.dataset.arrive = '';
+    }
+  } catch { /* storage unavailable: they just appear */ }
+  setTimeout(() => root.classList.add('waiting'), 400);
   setTimeout(() => root.classList.remove('loading'), 3000);
 })();

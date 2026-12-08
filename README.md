@@ -31,9 +31,9 @@ database and no accounts. The code was written with AI under my direction.
   each visit; it is never stored or sent.
 - **Favourites and starred dishes.** A starred canteen stays at the top of the page. A starred
   dish is listed first and marked wherever it is on the menu, on any day.
-- **Any day, lunch or dinner.** The calendar button in the top bar shows menus up to two weeks
-  ahead. After 15:00 it switches to dinner on its own. A search bar can be turned on in the
-  settings.
+- **Any day, lunch or dinner.** The calendar button in the bottom right corner shows menus up to
+  two weeks ahead. After 15:00 it switches to dinner on its own. A search bar can be turned on in
+  the settings.
 - **No account, nothing sent.** Settings stay in your browser (localStorage) and never reach the
   server: there are no cookies.
 - **German and English, light and dark.** The language follows the browser until you pick one.

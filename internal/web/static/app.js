@@ -798,14 +798,42 @@
   const whenButton = document.getElementById('when');
   const whenPanel = document.getElementById('when-panel');
 
-  function showPicker(open) {
-    whenPanel.hidden = !open;
+  // The button grows into the panel: the panel's outline opens from the button's to its own,
+  // while the button's label fades out and the calendar fades in. Closing runs it backwards.
+  // The panel then takes the focus itself, not its first button (see openSheet). The promise
+  // settles once it is all the way open or closed.
+  let morph = [];
+  const pickerOpen = () => whenButton.getAttribute('aria-expanded') === 'true';
+  function showPicker(open, refocus = false) {
+    for (const animation of morph) animation.cancel();
+    morph = [];
     whenButton.setAttribute('aria-expanded', String(open));
-    if (open && !reduceMotion.matches) {
-      whenPanel.animate([{ opacity: 0, transform: 'translateY(-6px)' }, { opacity: 1, transform: 'none' }], {
-        duration: 160, easing: 'ease-out',
-      });
+    whenButton.classList.remove('morphed');
+    whenPanel.hidden = false;
+    const done = () => {
+      whenPanel.hidden = !open;
+      whenButton.classList.toggle('morphed', open);
+      if (open) whenPanel.focus({ preventScroll: true });
+      else if (refocus) whenButton.focus();
+    };
+    if (reduceMotion.matches) {
+      done();
+      return Promise.resolve();
     }
+    const panel = whenPanel.getBoundingClientRect();
+    const button = whenButton.getBoundingClientRect();
+    const small = `inset(${panel.height - button.height}px 0px 0px ${panel.width - button.width}px round ${button.height / 2}px)`;
+    const big = `inset(0px 0px 0px 0px round ${getComputedStyle(whenPanel).borderTopLeftRadius})`;
+    const timing = { duration: open ? 340 : 260, easing: 'cubic-bezier(0.2, 0, 0, 1)' };
+    const fadeIn = [{ opacity: 0 }, { opacity: 0, offset: 0.3 }, { opacity: 1 }];
+    const fadeOut = [{ opacity: 1 }, { opacity: 0, offset: 0.3 }, { opacity: 0 }];
+    morph = [
+      whenPanel.animate({ clipPath: open ? [small, big] : [big, small] }, timing),
+      // Closing, the label comes back once the outline is nearly the button's again.
+      whenButton.animate(open ? fadeOut : [{ opacity: 0 }, { opacity: 0, offset: 0.6 }, { opacity: 1 }], timing),
+      ...[...whenPanel.children].map((child) => child.animate(open ? fadeIn : fadeOut, timing)),
+    ];
+    return morph[0].finished.then(done, () => { /* cancelled by the next showPicker */ });
   }
 
   function showMealLabel() {
@@ -815,7 +843,6 @@
   function setMeal(meal) {
     state.meal = meal;
     showMealLabel();
-    placeWhen();
     // Switching day keeps the meal.
     for (const link of document.querySelectorAll('[data-day-link]')) {
       const url = new URL(link.href);
@@ -825,80 +852,126 @@
     apply();
   }
 
-  whenButton.addEventListener('click', () => showPicker(whenPanel.hidden));
-  document.addEventListener('click', (e) => {
-    if (!whenPanel.hidden && !e.target.closest('.when')) showPicker(false);
+  whenButton.addEventListener('click', () => showPicker(!pickerOpen()));
+  // Touching or clicking anywhere else, or scrolling the page, closes it too. A press rather than
+  // a click: iPhones send no click for a tap on text or empty space.
+  document.addEventListener('pointerdown', (e) => {
+    if (pickerOpen() && !e.target.closest('.when')) showPicker(false);
   });
+  window.addEventListener('scroll', () => {
+    if (pickerOpen()) showPicker(false);
+  }, { passive: true });
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && !whenPanel.hidden) {
-      showPicker(false);
-      whenButton.focus();
-    }
+    if (e.key === 'Escape' && pickerOpen()) showPicker(false, true);
   });
+  // Picking a meal or a day closes the picker.
   for (const button of document.querySelectorAll('[data-meal-button]')) {
-    button.addEventListener('click', () => setMeal(button.dataset.mealButton));
+    button.addEventListener('click', () => {
+      setMeal(button.dataset.mealButton);
+      showPicker(false);
+    });
   }
+
+  // Picking another day: the picker closes, then the day's page loads, and its menus rise into
+  // place (html[data-arrive], see app.css). Its address is opened once the picker is closed, so
+  // a quick answer doesn't cut that short. Only when the page takes long enough to notice do the
+  // menus here turn into the placeholder cards (see boot.js), which that page shows too until
+  // its menus are ready.
+  const ARRIVE = 'mp-arrive';
+  const WAITING = 400;
+  for (const link of document.querySelectorAll('.cal [data-day-link]')) {
+    link.addEventListener('click', (e) => {
+      if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return; // a new tab
+      e.preventDefault();
+      if (link.classList.contains('unsaved')) return;
+      const closed = showPicker(false);
+      if (link.getAttribute('aria-current') === 'page') return;
+      try { sessionStorage.setItem(ARRIVE, '1'); } catch { /* the menus just appear */ }
+      closed.then(() => {
+        location.assign(link.href);
+        setTimeout(() => {
+          root.classList.add('loading', 'waiting');
+          window.scrollTo(0, 0);
+        }, WAITING);
+      });
+    });
+  }
+  // Back to this page from the next one, browsers may show it as it was left: placeholders.
+  window.addEventListener('pageshow', (e) => {
+    if (e.persisted) root.classList.remove('loading', 'waiting');
+  });
 
   // ---------- the top bar ----------
   //
-  // Scrolling down slides the bar away, so the menus get the whole screen; scrolling up brings
-  // it back at once, with the settings in reach. It stays while the day picker is open or the
-  // search has the keyboard, and while a dish is opening (that scrolls the page itself).
-  // Direction changes count after TURN pixels, so a finger's jitter doesn't flick it.
+  // The bar follows the page: scrolling down pushes it up and out of the screen by as much as
+  // the page moves, scrolling up pulls it back in the same way, like Safari's own bars. When
+  // the scrolling stops with the bar partly out, it slides the rest of the way, in or out,
+  // whichever is nearer. It is all the way in at the top of the page and while the search has
+  // the keyboard, and keeps still while a dish opens (that scrolls the page itself).
 
-  const TURN = 12;
-  let lastY = window.scrollY;
-  let turnY = lastY;
-  let direction = 0;
+  const clampedY = () => {
+    // The bounce past either end on iPhones scrolls too; it counts as being at that end.
+    const max = document.documentElement.scrollHeight - window.innerHeight;
+    return Math.min(Math.max(window.scrollY, 0), Math.max(max, 0));
+  };
+  let lastY = clampedY();
+  let shift = 0; // how far the bar is pushed up, from 0 to its height
+  let settleTimer = 0;
+  let settling = 0;
 
-  function showBar(show) {
-    if (topbar.classList.contains('away') !== show) return;
-    topbar.classList.toggle('away', !show);
-    whenDock.classList.toggle('away', !show);
-    showBarOffset();
+  // Moves the bar, and tells what sticks under it how much of the window's top it still
+  // covers (--bar-offset, see app.css).
+  function setShift(px) {
+    shift = px;
+    topbar.style.transform = px > 0 ? `translateY(${-px}px)` : '';
+    root.style.setProperty('--bar-offset', `${topbar.offsetHeight - px}px`);
   }
 
-  // How much of the window's top the bar covers, for what sticks under it (see app.css).
-  function showBarOffset() {
-    const away = topbar.classList.contains('away');
-    root.style.setProperty('--bar-offset', `${away ? 0 : topbar.offsetHeight}px`);
+  // Slides the bar to target (0 or its height), eased, frame by frame like the scrolling.
+  function slideBar(target) {
+    cancelAnimationFrame(settling);
+    if (reduceMotion.matches || shift === target) {
+      setShift(target);
+      return;
+    }
+    const from = shift;
+    const begin = performance.now();
+    const step = (now) => {
+      const t = Math.min(1, (now - begin) / 220);
+      setShift(from + (target - from) * (1 - (1 - t) ** 3));
+      if (t < 1) settling = requestAnimationFrame(step);
+    };
+    settling = requestAnimationFrame(step);
   }
 
   window.addEventListener('scroll', () => {
-    // The bounce past either end on iPhones scrolls too; it counts as being at that end.
-    const max = document.documentElement.scrollHeight - window.innerHeight;
-    const y = Math.min(Math.max(window.scrollY, 0), max);
-    const step = Math.sign(y - lastY);
-    if (step !== 0 && step !== direction) {
-      direction = step;
-      turnY = lastY;
-    }
+    const y = clampedY();
+    const dy = y - lastY;
     lastY = y;
-    if (animating || !whenPanel.hidden || document.activeElement === searchInput) return;
-    if (y <= topbar.offsetHeight) showBar(true);
-    else if (direction > 0 && y - turnY > TURN) showBar(false);
-    else if (direction < 0 && turnY - y > TURN) showBar(true);
+    if (animating) return;
+    cancelAnimationFrame(settling);
+    clearTimeout(settleTimer);
+    if (document.activeElement === searchInput) {
+      setShift(0);
+      return;
+    }
+    // Never further out than the page has scrolled, so it is all the way in at the top.
+    const h = topbar.offsetHeight;
+    setShift(Math.min(Math.max(shift + dy, 0), h, y));
+    settleTimer = setTimeout(() => slideBar(shift > h / 2 && y >= h ? h : 0), 150);
   }, { passive: true });
 
-  // The day picker sits left of the settings button when it fits there with room to spare for
-  // the title; otherwise it moves to the dock, a floating button in the bottom right corner.
-  // Checked again whenever its text or the window's width changes.
-  const brand = topbar.querySelector('.brand');
-  const settingsButton = document.getElementById('open-settings');
-  const when = whenButton.closest('.when');
-  const whenDock = document.getElementById('when-dock');
-  function placeWhen() {
-    const row = topbar.querySelector('.site-header');
-    const padding = parseFloat(getComputedStyle(row).paddingLeft) + parseFloat(getComputedStyle(row).paddingRight);
-    const needed = brand.offsetWidth + 32 + whenButton.offsetWidth + 8 + settingsButton.offsetWidth;
-    const floats = needed > row.clientWidth - padding;
-    if (floats && when.parentElement !== whenDock) whenDock.append(when);
-    else if (!floats && when.parentElement === whenDock) settingsButton.before(when);
+  new ResizeObserver(() => setShift(Math.min(shift, topbar.offsetHeight))).observe(topbar);
+
+  // The day picker shows today with a dot and the days before it greyed out, by the visitor's
+  // clock, so a page saved days ago still shows them right.
+  function markCalendar() {
+    const today = zurichDate();
+    for (const cell of document.querySelectorAll('.cal td[data-date]')) {
+      cell.classList.toggle('today', cell.dataset.date === today);
+      cell.classList.toggle('past', cell.dataset.date < today);
+    }
   }
-  new ResizeObserver(() => {
-    placeWhen();
-    showBarOffset();
-  }).observe(topbar);
 
   // ---------- favourites and stars ----------
 
@@ -961,8 +1034,11 @@
     return Promise.all(animations.map((a) => a.finished)).then(() => animations);
   }
 
+  // The sheet itself takes the focus (see autofocus in page.html), not its first button: on
+  // iPhones that button would show the focus ring as if it had been chosen.
   function openSheet(sheet) {
     sheet.showModal();
+    if (document.activeElement !== sheet) sheet.focus({ preventScroll: true });
     if (reduceMotion.matches) return;
     animateSheet(sheet, true).then((animations) => animations.forEach((a) => a.cancel()));
   }
@@ -1148,9 +1224,10 @@
   const applySetting = {
     price: () => { showPrices(); applyBudget(); },
     theme: showTheme,
-    lang: () => { showLanguage(); showBudget(); labelSelects(); fitControls(); placeWhen(); },
+    lang: () => { showLanguage(); showBudget(); labelSelects(); fitControls(); },
     near: locate,
     search: showSearch,
+    noFooter: () => root.toggleAttribute('data-no-footer', settings.noFooter === true),
     openAll: () => { openAll(settings.openAll === true); lastLayout = ''; placeCards(); },
   };
 
@@ -1338,7 +1415,7 @@
       answered = true;
       clearTimeout(showSoon);
       offlineNotice.hidden = true;
-      for (const link of dayLinks) link.hidden = false;
+      for (const link of dayLinks) offerDay(link, true);
       if (!answer.changed) {
         saveDays();
         return;
@@ -1365,15 +1442,27 @@
 
   function showOffline(saved) {
     offlineNotice.hidden = false;
-    setText(offlineNotice, 'offline', new Intl.DateTimeFormat('de-CH', {
+    setText(document.getElementById('offline-text'), 'offline', new Intl.DateTimeFormat('de-CH', {
       timeZone: 'Europe/Zurich', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit',
     }).format(saved).replace(',', ''));
   }
 
-  // showSavedDays leaves only the saved days in the picker.
+  // showSavedDays leaves only the saved days pickable; the others are greyed out in place, so
+  // the weeks keep their shape.
   function showSavedDays() {
     const days = (body.dataset.savedDays || '').split(' ');
-    for (const link of dayLinks) link.hidden = !days.includes(dayOf(link));
+    for (const link of dayLinks) offerDay(link, days.includes(dayOf(link)));
+  }
+
+  function offerDay(link, on) {
+    link.classList.toggle('unsaved', !on);
+    if (on) {
+      link.removeAttribute('aria-disabled');
+      link.removeAttribute('tabindex');
+    } else {
+      link.setAttribute('aria-disabled', 'true');
+      link.tabIndex = -1;
+    }
   }
 
   // A saved page is saved for its day, so it lacks the server's note when the address has no
@@ -1480,9 +1569,9 @@
   root.classList.remove('loading');
   lastLayout = '';
   placeCards(); // again, now that the cards can be measured
-  placeWhen();
-  document.fonts?.ready.then(placeWhen); // the title is measured in its own font
-  setInterval(refreshStatus, 60 * 1000);
+  markCalendar();
+  setShift(0);
+  setInterval(() => { refreshStatus(); markCalendar(); }, 60 * 1000);
   if (settings.near === true) locate();
   keepOffline();
 })();

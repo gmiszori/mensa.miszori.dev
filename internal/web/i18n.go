@@ -53,7 +53,7 @@ var texts = map[string]map[string]string{
 		"noMenusToday":    "No menus for %s. Showing %s.",
 		"unreadableDay":   "The day in this link couldn't be read. Showing %s.",
 		"nothingYet":      "No menus are available yet. They usually appear on Friday for the next week.",
-		"offline":         "You're offline. These menus were saved on %d.",
+		"offline":         "Offline (menus saved at %d)",
 		"newMenus":        "New menus are in. Tap to update.",
 		"setPrices":       "Displayed price",
 		"setBudget":       "Budget per dish",
@@ -75,6 +75,7 @@ var texts = map[string]map[string]string{
 		"setTheme":        "Theme",
 		"setSearch":       "Search bar",
 		"setOpenAll":      "Expanded dishes",
+		"setNoFooter":     "Remove footer",
 		"groupSorting":    "Sorting preferences",
 		"groupApp":        "App",
 		"groupFeedback":   "Feedback",
@@ -143,7 +144,7 @@ var texts = map[string]map[string]string{
 		"noMenusToday":    "Keine Menüs für %s. Angezeigt wird %s.",
 		"unreadableDay":   "Der Tag in diesem Link konnte nicht gelesen werden. Angezeigt wird %s.",
 		"nothingYet":      "Noch keine Menüs verfügbar. Sie erscheinen meist am Freitag für die nächste Woche.",
-		"offline":         "Du bist offline. Diese Menüs wurden am %d gespeichert.",
+		"offline":         "Offline (Menüs gespeichert am %d)",
 		"newMenus":        "Neue Menüs sind da. Tippe zum Aktualisieren.",
 		"setPrices":       "Angezeigter Preis",
 		"setBudget":       "Budget pro Gericht",
@@ -165,6 +166,7 @@ var texts = map[string]map[string]string{
 		"setTheme":        "Darstellung",
 		"setSearch":       "Suchleiste",
 		"setOpenAll":      "Gerichte ausklappen",
+		"setNoFooter":     "Fusszeile entfernen",
 		"groupSorting":    "Sortiereinstellungen",
 		"groupApp":        "App",
 		"groupFeedback":   "Feedback",
@@ -224,6 +226,10 @@ var (
 	weekdaysLong = map[string][]string{
 		"en": {"Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"},
 		"de": {"Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"},
+	}
+	weekdaysInitial = map[string][]string{ // Monday first, as in the day picker
+		"en": {"M", "T", "W", "T", "F", "S", "S"},
+		"de": {"M", "D", "M", "D", "F", "S", "S"},
 	}
 	months = map[string][]string{
 		"en": {"January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"},

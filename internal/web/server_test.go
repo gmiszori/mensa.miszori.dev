@@ -216,3 +216,45 @@ func TestDietIcon(t *testing.T) {
 		t.Errorf("unknown diet: %s", got)
 	}
 }
+
+// The day picker shows whole weeks from Monday, with links only on days with menus.
+func TestBuildCalendar(t *testing.T) {
+	zone, err := time.LoadLocation("Europe/Zurich")
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := buildCalendar([]string{"2026-12-08", "2026-12-09", "2026-12-14", "2026-12-21"}, "2026-12-09", zone)
+	if len(c.Weeks) != 3 || len(c.Weekdays) != 7 {
+		t.Fatalf("%d weeks, %d weekdays, want 3 and 7", len(c.Weeks), len(c.Weekdays))
+	}
+	if got := c.Weeks[0][0]; got.Date != "2026-12-07" || got.Day != 7 || got.Link {
+		t.Errorf("first cell %+v, want Monday 7 December without a link", got)
+	}
+	if got := c.Weeks[0][1]; !got.Link || got.Selected {
+		t.Errorf("8 December %+v, want a link, not selected", got)
+	}
+	if got := c.Weeks[0][2]; !got.Link || !got.Selected {
+		t.Errorf("9 December %+v, want the selected link", got)
+	}
+	if got := c.Weeks[2][6].Date; got != "2026-12-27" {
+		t.Errorf("last cell %s, want Sunday 27 December", got)
+	}
+	if !strings.Contains(string(c.Month), "December") || !strings.Contains(string(c.Month), "Dezember") {
+		t.Errorf("month %s", c.Month)
+	}
+	if !strings.Contains(string(c.Weekdays[1].Initial), `lang="de">D<`) {
+		t.Errorf("Tuesday's German initial: %s", c.Weekdays[1].Initial)
+	}
+
+	// Across a month's end; the clocks don't matter.
+	c = buildCalendar([]string{"2026-12-30", "2027-01-04"}, "", zone)
+	if len(c.Weeks) != 2 || c.Weeks[0][0].Date != "2026-12-28" || c.Weeks[1][6].Date != "2027-01-10" {
+		t.Errorf("weeks across the new year: %d, from %s", len(c.Weeks), c.Weeks[0][0].Date)
+	}
+	if !strings.Contains(string(c.Month), "December – January") {
+		t.Errorf("month across the new year: %s", c.Month)
+	}
+	if got := buildCalendar(nil, "", zone); len(got.Weeks) != 0 {
+		t.Errorf("no menus: %d weeks", len(got.Weeks))
+	}
+}

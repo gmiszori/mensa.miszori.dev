@@ -27,6 +27,7 @@
   --pill-bg: rgba(0, 0, 0, 0.04);
   --green-mark: #19c37d;
   --red-mark: #e5484d; /* the closed dot */
+  --orange-mark: #f76b15; /* the offline sign */
   /* The settings' controls: a selected option is a raised surface on a track. */
   --raised: #ffffff;
   /* The sheets' surface and edge: in dark mode a lifted grey instead of an outline. */
@@ -62,6 +63,7 @@
     --pill-bg: rgba(255, 255, 255, 0.06);
     --green-mark: #3ddc97;
     --red-mark: #ff6369;
+    --orange-mark: #ff801f;
     --raised: #636366;
     --sheet-bg: #1c1c1e;
     --sheet-border: transparent;
@@ -87,6 +89,7 @@
   --pill-bg: rgba(255, 255, 255, 0.06);
   --green-mark: #3ddc97;
   --red-mark: #ff6369;
+  --orange-mark: #ff801f;
   --raised: #636366;
   --sheet-bg: #1c1c1e;
   --sheet-border: transparent;
@@ -105,6 +108,8 @@
 /* ---------- Base ---------- */
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 [hidden] { display: none !important; }
+/* Text for screen readers only, e.g. a day's full name behind its number in the day picker. */
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 /* Every text is on the page in English and German; only the page's language shows. */
 html[lang='en'] [lang='de'], html[lang='de'] [lang='en'] { display: none !important; }
 .icons { position: absolute; }
@@ -127,21 +132,17 @@ button { cursor: pointer; }
 @media (min-width: 1400px) { :root { --columns: 3; } }
 @media (min-width: 1900px) { :root { --columns: 4; } }
 
-/* ---------- Top bar: title, day picker, settings, and the search when turned on ---------- */
-/* It stays at the top, slides away while scrolling down (.away) and comes back on scrolling up;
-   app.js decides. Its background is frosted glass: the menus show through, blurred, so the
-   title stays readable over them. Browsers without the blur get the page's colour. */
-.topbar {
-  position: sticky; top: 0; z-index: 5; background: var(--bg);
-  transition: transform 0.25s cubic-bezier(0.2, 0, 0, 1);
-}
+/* ---------- Top bar: title, settings, and the search when turned on ---------- */
+/* It stays at the top, and app.js moves it out of the screen and back with the scrolling. Its
+   background is frosted glass: the menus show through, blurred, so the title stays readable
+   over them. Browsers without the blur get the page's colour. */
+.topbar { position: sticky; top: 0; z-index: 5; background: var(--bg); }
 @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   .topbar {
     background: color-mix(in srgb, var(--bg) 72%, transparent);
     -webkit-backdrop-filter: saturate(180%) blur(16px); backdrop-filter: saturate(180%) blur(16px);
   }
 }
-.topbar.away { transform: translateY(-100%); }
 .site-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px var(--gutter); }
 .brand { flex-shrink: 0; font-weight: 700; font-size: 1.35rem; letter-spacing: -0.03em; text-decoration: none; color: var(--text); white-space: nowrap; }
 .header-actions { display: flex; align-items: center; gap: 8px; min-width: 0; }
@@ -162,18 +163,19 @@ html[data-search] .search-row { display: block; }
 .search:not(:placeholder-shown) + .search-hint { display: none; }
 
 .when { position: relative; flex-shrink: 0; }
-/* Where the title, the day picker and the settings button don't fit on one line, app.js moves
-   the picker here: a floating button in the bottom right corner, above the iPhone's home bar.
-   It slides away and back together with the top bar, and its panel opens upwards. */
+/* The day picker floats in the bottom right corner, above the iPhone's home bar, and stays in
+   place while scrolling, over the footer too. Opening it, the button grows into the panel (see
+   showPicker in app.js). The shadow is the wrapper's, so it follows the growing outline. */
 .when-dock {
-  position: fixed; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); z-index: 6;
-  transition: transform 0.25s cubic-bezier(0.2, 0, 0, 1);
+  position: fixed; right: calc(var(--gutter) + env(safe-area-inset-right, 0px));
+  bottom: calc(16px + env(safe-area-inset-bottom, 0px)); z-index: 6;
 }
-.when-dock:empty { display: none; }
-.when-dock.away { transform: translateY(calc(100% + 32px + env(safe-area-inset-bottom, 0px))); }
-.when-dock .when-button { background: var(--bg); box-shadow: 0 4px 16px rgba(0, 0, 0, 0.16); }
-.when-dock .when-panel { top: auto; bottom: calc(100% + 8px); }
-/* As tall as the settings button (40px, borders included), so the two line up in the bar. */
+.when-dock .when { filter: drop-shadow(0 4px 14px rgba(0, 0, 0, 0.16)); }
+.when-dock .when-button { position: relative; z-index: 1; background: var(--sheet-bg); }
+.when-button.morphed { visibility: hidden; }
+.when-dock .when-panel { top: auto; bottom: 0; }
+.when-panel:focus { outline: none; }
+/* As tall as the settings button (40px, borders included). */
 .when-button {
   display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 14px; border-radius: var(--radius-pill);
   border: 1px solid var(--border); background: var(--pill-bg); font-size: 0.85rem; font-weight: 600;
@@ -181,15 +183,34 @@ html[data-search] .search-row { display: block; }
 }
 .when-button:hover, .when-button[aria-expanded='true'] { border-color: var(--text); }
 .when-button svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+/* The picker's panel looks like the settings: the meal as a segmented control on a track, then
+   the month and its weeks on a soft grey block, each day a small square. The chosen day is
+   filled, today has a dot, and days without menus (or before today, or not saved while offline)
+   are greyed out. */
 .when-panel {
   position: absolute; right: 0; top: calc(100% + 8px); width: min(320px, calc(100vw - 32px));
-  background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius-md);
-  padding: 14px; display: grid; gap: 12px;
+  background: var(--sheet-bg); border: 1px solid var(--sheet-border); border-radius: var(--radius-md);
+  padding: 12px; display: grid; gap: 12px;
 }
-.when-panel .segmented { justify-self: start; }
-.day-list { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-.day-list .chip { text-align: center; text-decoration: none; font-variant-numeric: tabular-nums; font-weight: 500; }
-.day-list .chip[aria-current='page'] { background: var(--text); color: var(--bg); border-color: var(--text); }
+.when-panel .segmented { display: grid; grid-template-columns: 1fr 1fr; }
+.when-panel .segmented button { text-align: center; }
+.day-list { display: grid; gap: 6px; }
+.cal-month { padding: 0 4px; font-size: 0.85rem; font-weight: 700; }
+.cal { width: 100%; border-collapse: separate; border-spacing: 2px; table-layout: fixed;
+  padding: 4px; border-radius: var(--radius-sm); background: var(--pill-bg); }
+.cal th { padding: 2px 0 4px; font-size: 0.68rem; font-weight: 600; color: var(--text-sub); text-align: center; }
+.cal td { padding: 0; }
+.cal a, .cal-off {
+  position: relative; display: grid; place-items: center; height: 36px; border-radius: 6px;
+  font-size: 0.85rem; font-weight: 600; font-variant-numeric: tabular-nums; text-decoration: none; color: var(--text);
+}
+.cal a:hover { background: var(--track); }
+.cal a[aria-current='page'] { background: var(--text); color: var(--bg); }
+.cal-off, .cal .past a, .cal a.unsaved { color: var(--text-sub); font-weight: 400; opacity: 0.5; pointer-events: none; }
+.cal .today a::after, .cal .today .cal-off::after {
+  content: ''; position: absolute; bottom: 4px; left: 50%; width: 4px; height: 4px; margin-left: -2px;
+  border-radius: 50%; background: currentColor;
+}
 
 .segmented { display: inline-flex; background: var(--pill-bg); border: 1px solid var(--border); padding: 4px; border-radius: var(--radius-pill); flex-shrink: 0; }
 .segmented button {
@@ -214,6 +235,9 @@ html[data-search] .search-row { display: block; }
 /* ---------- Notices ---------- */
 .notice { font-size: 0.85rem; color: var(--text-sub); padding: 12px 0 0; }
 .notice a { color: var(--text); font-weight: 600; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+/* "Offline (menus saved at …)", after an orange crossed-out Wi-Fi sign. */
+.notice.offline { display: flex; align-items: center; gap: 6px; }
+.notice.offline svg { width: 16px; height: 16px; flex-shrink: 0; fill: none; stroke: var(--orange-mark); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 
 /* ---------- Canteens ---------- */
 /* The canteens are separated by space alone. On wide screens app.js fills the columns so that
@@ -227,11 +251,11 @@ html[data-search] .search-row { display: block; }
 .canteen-head { display: flex; align-items: flex-start; gap: 8px; }
 /* With every dish open (the "Expanded dishes" setting), a canteen's title stays at the top of
    its column while its dishes scroll by, until the next canteen takes its place. It sits under
-   the top bar while that is shown (--bar-offset, set by app.js) and follows it as it slides. Its
+   the top bar while that is shown (--bar-offset, set by app.js) and follows it as it moves. Its
    frosted background reaches to the photos' edges, so no dish peeks out beside it. */
 html[data-open-all] .canteen { padding-top: 8px; }
 html[data-open-all] .canteen-head {
-  position: sticky; top: var(--bar-offset, 0px); z-index: 2; transition: top 0.25s cubic-bezier(0.2, 0, 0, 1);
+  position: sticky; top: var(--bar-offset, 0px); z-index: 2;
   margin: 0 calc(-1 * var(--bleed)); padding: 8px var(--bleed); background: var(--bg);
 }
 @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
@@ -345,8 +369,10 @@ details.expanded .dish-row.has-photo { grid-template-columns: 1fr auto; }
 
 .empty { color: var(--text-sub); padding: 24px 0; text-align: center; }
 /* ---------- Placeholder cards while app.js applies the settings (see boot.js) ---------- */
+/* The menus wait hidden (.loading) until they are sorted by the settings; the placeholders show
+   only once that takes long enough to notice (.waiting, after 400 ms). */
 .skeletons { display: none; }
-html.loading .skeletons { display: grid; }
+html.loading.waiting .skeletons { display: grid; }
 html.loading #canteens, html.loading #no-results,
 html.loading #starred-hits, html.loading #hidden-count { display: none; }
 /* Spaced like the canteens. */
@@ -368,9 +394,18 @@ html.loading #starred-hits, html.loading #hidden-count { display: none; }
 .sk-line { height: 14px; }
 .sk-line.short { width: 70%; height: 12px; }
 @keyframes shimmer { from { background-position: 100% 0; } to { background-position: 0 0; } }
+/* On a page opened by picking a day (see boot.js), the menus fade in and rise into place as
+   they replace the placeholders, so switching days reads as one smooth change. */
+html[data-arrive]:not(.loading) #canteens { animation: arrive 0.4s cubic-bezier(0.2, 0, 0, 1); }
+@keyframes arrive { from { opacity: 0; transform: translateY(10px); } }
 /* The project's footer: where the menus come from, and the endorsement "by miszori.dev". It
    sits at the bottom of the window when the menus are shorter than it. */
 .site-footer { margin-top: auto; font-size: 14px; color: var(--text-sub); }
+/* The "Remove footer" setting (boot.js sets html[data-no-footer] before anything is drawn).
+   The page then ends with just the day picker's button's height and its distance from the
+   screen's edge, so the last dish's star (at the right of its last line) comes clear of it. */
+html[data-no-footer] .site-footer { display: none; }
+html[data-no-footer] main { padding-bottom: calc(56px + env(safe-area-inset-bottom, 0px)); }
 .footer-inner {
   display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px 16px;
   padding-top: 18px; padding-bottom: 18px;
@@ -403,6 +438,8 @@ dialog.sheet {
 }
 @media (min-width: 700px) { dialog.sheet { margin: auto; border-radius: var(--radius-md); } }
 dialog.sheet::backdrop { background: rgba(0, 0, 0, 0.5); }
+/* The sheet takes the focus when it opens (see openSheet in app.js); it shows no ring for it. */
+dialog.sheet:focus { outline: none; }
 /* The sheet's top row: the title and the close button, as tall as the button and as far from
    the top as from the side. It scrolls away with the sheet. Touch screens have no close
    button, since a swipe down or a tap outside closes the sheet; the row keeps its height. */
@@ -444,9 +481,9 @@ dialog.sheet::backdrop { background: rgba(0, 0, 0, 0.5); }
 .setting-head.compact .select-wrap { display: block; }
 
 /* One of a few choices: a track without a border, the chosen option a raised segment. */
-.sheet .segmented { flex-shrink: 0; padding: 2px; border: 0; border-radius: 8px; background: var(--track); }
-.sheet .segmented button { padding: 5px 12px; border-radius: 6px; color: var(--text-muted); font-weight: 600; }
-.sheet .segmented button[aria-pressed='true'] {
+.sheet .segmented, .when-panel .segmented { flex-shrink: 0; padding: 2px; border: 0; border-radius: 8px; background: var(--track); }
+.sheet .segmented button, .when-panel .segmented button { padding: 5px 12px; border-radius: 6px; color: var(--text-muted); font-weight: 600; }
+.sheet .segmented button[aria-pressed='true'], .when-panel .segmented button[aria-pressed='true'] {
   background: var(--raised); color: var(--text); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12), 0 0 0 0.5px rgba(0, 0, 0, 0.06);
 }
 /* The install button, the "Use as an app" block's one action. */

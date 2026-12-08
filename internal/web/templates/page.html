@@ -52,36 +52,19 @@
   <symbol id="i-share" viewBox="0 0 24 24"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/></symbol>
   <symbol id="i-plus-square" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></symbol>
   <symbol id="i-chevron-left" viewBox="0 0 24 24"><polyline points="15 18 9 12 15 6"/></symbol>
+  <symbol id="i-wifi-off" viewBox="0 0 24 24"><line x1="1" y1="1" x2="23" y2="23"/><path d="M16.72 11.06A10.94 10.94 0 0 1 19 12.55"/><path d="M5 12.55a10.94 10.94 0 0 1 5.17-2.39"/><path d="M10.71 5.05A16 16 0 0 1 22.58 9"/><path d="M1.42 9a15.91 15.91 0 0 1 4.7-2.88"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><line x1="12" y1="20" x2="12.01" y2="20"/></symbol>
   <symbol id="i-check" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></symbol>
   <symbol id="i-menu-dots" viewBox="0 0 24 24"><circle cx="12" cy="5" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="12" cy="19" r="1"/></symbol>
   <symbol id="i-download" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></symbol>
 </svg>
 
-<!-- The top bar slides away while scrolling down and comes back on scrolling up (see app.js).
-     The day picker sits left of the settings button when both fit beside the title, and
-     otherwise moves to #when-dock, a floating button in the screen's bottom right corner. The
-     search row shows only when the visitor turned it on in the settings (boot.js sets
-     html[data-search] before anything is drawn). -->
+<!-- The top bar follows the page out of the screen while scrolling down and back in while
+     scrolling up (see app.js). The search row shows only when the visitor turned it on in the
+     settings (boot.js sets html[data-search] before anything is drawn). -->
 <header class="topbar" id="topbar">
   <div class="container site-header">
     <a class="brand" href="/">Mensaplan Zürich</a>
     <div class="header-actions">
-      <div class="when">
-        <button class="when-button" type="button" id="when" aria-expanded="false" aria-controls="when-panel" aria-label="{{call .T "day"}}, {{call .T "meal"}}" data-i18n="aria-label:dayMeal">
-          <svg><use href="#i-calendar"/></svg><span>{{.DayLabel}} · <span data-meal-label="lunch"{{if eq .Meal "dinner"}} hidden{{end}}>{{call .B "lunch"}}</span><span data-meal-label="dinner"{{if ne .Meal "dinner"}} hidden{{end}}>{{call .B "dinner"}}</span></span>
-        </button>
-        <div class="when-panel" id="when-panel" hidden>
-          <div class="segmented" role="group" aria-label="{{call .T "meal"}}" data-i18n="aria-label:meal">
-            <button type="button" data-meal-button="lunch">{{call .B "lunch"}}</button>
-            <button type="button" data-meal-button="dinner">{{call .B "dinner"}}</button>
-          </div>
-          {{if .Days}}
-          <nav class="day-list" aria-label="{{call .T "day"}}" data-i18n="aria-label:day">
-            {{range .Days}}<a class="chip" href="/?day={{.Date}}" data-day-link{{if .Selected}} aria-current="page"{{end}}>{{.Label}}</a>{{end}}
-          </nav>
-          {{end}}
-        </div>
-      </div>
       <button class="icon-btn" type="button" id="open-settings" aria-label="{{call .T "settings"}}" data-i18n="aria-label:settings"><svg><use href="#i-settings"/></svg></button>
     </div>
   </div>
@@ -96,13 +79,14 @@
 </header>
 
 <main class="container">
-  <p class="notice" id="offline" hidden></p>
+  <p class="notice offline" id="offline" hidden><svg aria-hidden="true"><use href="#i-wifi-off"/></svg><span id="offline-text"></span></p>
   <p class="notice" id="new-menus" hidden><a href="">{{call .B "newMenus"}}</a></p>
   {{if .Notice}}<p class="notice">{{.Notice}}</p>{{end}}
   <p class="notice" id="starred-hits" hidden></p>
   <p class="notice" id="hidden-count" hidden></p>
 
-  <!-- Placeholder cards, shown while app.js applies the visitor's settings (see boot.js). -->
+  <!-- Placeholder cards, shown while app.js applies the visitor's settings, if that takes a
+       noticeable while (see boot.js). -->
   <div class="skeletons" aria-hidden="true">
     {{range 4}}<div class="skeleton-card"><div class="sk sk-title"></div><div class="sk sk-meta"></div>
       {{range 4}}<div class="sk-row"><div class="sk sk-thumb"></div><div class="sk-lines"><div class="sk sk-line"></div><div class="sk sk-line short"></div></div></div>{{end}}
@@ -192,9 +176,37 @@
   </div>
 </footer>
 
-<div class="when-dock" id="when-dock"></div>
+<!-- The day and meal picker floats in the screen's bottom right corner, above the iPhone's home
+     bar, and stays there while scrolling. Opening it, the button grows into the panel. -->
+<div class="when-dock" id="when-dock">
+  <div class="when">
+    <button class="when-button" type="button" id="when" aria-expanded="false" aria-controls="when-panel" aria-label="{{call .T "day"}}, {{call .T "meal"}}" data-i18n="aria-label:dayMeal">
+      <svg><use href="#i-calendar"/></svg><span>{{.DayLabel}} · <span data-meal-label="lunch"{{if eq .Meal "dinner"}} hidden{{end}}>{{call .B "lunch"}}</span><span data-meal-label="dinner"{{if ne .Meal "dinner"}} hidden{{end}}>{{call .B "dinner"}}</span></span>
+    </button>
+    <div class="when-panel" id="when-panel" tabindex="-1" hidden>
+      <div class="segmented" role="group" aria-label="{{call .T "meal"}}" data-i18n="aria-label:meal">
+        <button type="button" data-meal-button="lunch">{{call .B "lunch"}}</button>
+        <button type="button" data-meal-button="dinner">{{call .B "dinner"}}</button>
+      </div>
+      {{with .Calendar.Weeks}}
+      <!-- Whole weeks, Monday to Sunday. Days with menus are links; app.js marks today and the
+           days before it. sw.js compares this list between saved copies of a page. -->
+      <nav class="day-list" aria-label="{{call $.T "day"}}" data-i18n="aria-label:day">
+        <p class="cal-month">{{$.Calendar.Month}}</p>
+        <table class="cal">
+          <thead><tr>{{range $.Calendar.Weekdays}}<th scope="col"><span aria-hidden="true">{{.Initial}}</span><span class="sr-only">{{.Name}}</span></th>{{end}}</tr></thead>
+          <tbody>
+            {{range .}}<tr>{{range .}}<td data-date="{{.Date}}">{{if .Link}}<a href="/?day={{.Date}}" data-day-link{{if .Selected}} aria-current="page"{{end}}><span aria-hidden="true">{{.Day}}</span><span class="sr-only">{{.Name}}</span></a>{{else}}<span class="cal-off"><span aria-hidden="true">{{.Day}}</span><span class="sr-only">{{.Name}}</span></span>{{end}}</td>{{end}}</tr>
+            {{end}}
+          </tbody>
+        </table>
+      </nav>
+      {{end}}
+    </div>
+  </div>
+</div>
 
-<dialog class="sheet" id="settings" aria-labelledby="settings-title">
+<dialog class="sheet" id="settings" aria-labelledby="settings-title" tabindex="-1" autofocus>
   <!-- The sheet has pages, like iOS Settings: the main one, and one for each setting with a
        list of choices, opened from its row and left with the back button (see showPage in
        app.js). Each page's title and close button open it and scroll away with it. Phones and
@@ -299,6 +311,12 @@
           <button class="switch" type="button" role="switch" aria-checked="false" aria-labelledby="set-openAll" data-setting="openAll"></button>
         </div>
       </div>
+      <div class="setting">
+        <div class="setting-head">
+          <h4 id="set-noFooter">{{call .B "setNoFooter"}}</h4>
+          <button class="switch" type="button" role="switch" aria-checked="false" aria-labelledby="set-noFooter" data-setting="noFooter"></button>
+        </div>
+      </div>
     </section>
     <section class="setting-group">
       <h3 class="group-title">{{call .B "groupFeedback"}}</h3>
@@ -342,7 +360,7 @@
 
 <!-- How to add the site to the home screen, opened from the settings. app.js shows the steps
      for the visitor's system. -->
-<dialog class="sheet" id="install" aria-labelledby="install-title">
+<dialog class="sheet" id="install" aria-labelledby="install-title" tabindex="-1" autofocus>
   <div class="sheet-head">
     <h2 class="sheet-title" id="install-title">{{call .B "appTitle"}}</h2>
     <button class="icon-btn sheet-close" type="button" id="close-install" aria-label="{{call .T "close"}}" data-i18n="aria-label:close"><svg><use href="#i-x"/></svg></button>
