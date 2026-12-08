@@ -362,6 +362,9 @@ func (c *Client) fetch(ctx context.Context, pageURL string) (*nextData, error) {
 		return nil, err
 	}
 	req.Header.Set("User-Agent", "Mensaplan/1.0")
+	// FOOD2050's CDN keeps a separate copy of each page per encoding, and its compressed
+	// copies have been seen empty for an hour while the uncompressed ones had every dish.
+	req.Header.Set("Accept-Encoding", "identity")
 	resp, err := c.http.Do(req)
 	if err != nil {
 		return nil, err

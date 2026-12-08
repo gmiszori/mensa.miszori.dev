@@ -242,3 +242,21 @@ func TestDetailWithoutDish(t *testing.T) {
 		t.Errorf("err = %v, want %v", err, errNoDish)
 	}
 }
+
+// Pages are asked for uncompressed: FOOD2050's CDN has served empty compressed copies of
+// pages whose uncompressed copies had every dish.
+func TestUncompressed(t *testing.T) {
+	var encoding string
+	site := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		encoding = r.Header.Get("Accept-Encoding")
+		http.ServeFile(w, r, "testdata/week-2026-12.html")
+	}))
+	defer site.Close()
+	_, err := newClient(site.Client(), site.URL).Week(context.Background(), site.URL+"/weekly", time.Date(2026, 12, 7, 0, 0, 0, 0, time.UTC))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if encoding != "identity" {
+		t.Errorf("Accept-Encoding %q, want identity", encoding)
+	}
+}
