@@ -103,13 +103,17 @@ async function savePage(pages, day, force = false) {
   const response = await fetch(pageURL(day), { cache: 'no-store' });
   // A redirect means the day has passed.
   if (!response.ok || response.redirected) return;
-  await saveStatic(await storePage(pages, day, response));
+  await storePage(pages, day, response);
 }
 
 // storePage saves a page fetched from the server, as saved at the time given, and returns its
-// HTML.
+// HTML, or undefined if it wasn't saved. The page's static files are saved first, and the page
+// only once all of them are: a page saved without its JavaScript would open offline without it,
+// waiting for a file that never comes (phones stop this worker at any time, e.g. when the app
+// is closed, so nothing is left for later).
 async function storePage(pages, day, response, saved = Date.now()) {
   const html = await response.text();
+  if (!(await saveStatic(html))) return undefined;
   const headers = pageHeaders(response.headers);
   headers.set('x-saved', String(saved));
   await pages.put(pageURL(day), new Response(html, { headers }));
@@ -130,7 +134,8 @@ async function refreshPage(day) {
     if (!response.ok || response.redirected) return { online: true, changed: true };
     const saved = Date.now();
     const html = await storePage(pages, day, response, saved);
-    saving = saving.then(() => saveStatic(html)).then(pruneStatic).catch(() => {});
+    if (!html) return { online: true, changed: false }; // not saved: the copy shown stays
+    saving = saving.then(pruneStatic).catch(() => {});
     return { online: true, changed: !shown || content(await shown.text()) !== content(html), saved };
   } catch {
     return { online: false };
@@ -175,20 +180,25 @@ async function pageVersions() {
 }
 
 // saveStatic saves the CSS, JavaScript, icons and fonts the page uses, once per version of
-// the static files.
+// the static files, and says whether all of them are saved now.
 async function saveStatic(html) {
   const version = versionOf(html);
-  if (!version) return;
+  if (!version) return false;
   const name = STATIC_PREFIX + version;
   const cache = await caches.open(name);
   const urls = new Set((html.match(/\/static\/[^"'\s]+/g) || []).map((path) => new URL(path, self.location).href));
-  // The fonts are linked from app.css, relative to it.
-  for (const css of [...urls].filter((url) => new URL(url).pathname.endsWith('.css'))) {
-    const text = await (await fetch(css)).text();
-    for (const [, path] of text.matchAll(/url\(['"]?([^'")]+)['"]?\)/g)) urls.add(new URL(path, css).href);
-  }
-  for (const url of urls) {
-    if (!(await cache.match(url))) await cache.add(url).catch(() => { /* next time */ });
+  try {
+    // The fonts are linked from app.css, relative to it.
+    for (const css of [...urls].filter((url) => new URL(url).pathname.endsWith('.css'))) {
+      const text = await (await cache.match(css) || await fetch(css)).text();
+      for (const [, path] of text.matchAll(/url\(['"]?([^'")]+)['"]?\)/g)) urls.add(new URL(path, css).href);
+    }
+    for (const url of urls) {
+      if (!(await cache.match(url))) await cache.add(url);
+    }
+    return true;
+  } catch {
+    return false; // offline or flaky: next time
   }
 }
 
