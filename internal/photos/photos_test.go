@@ -339,3 +339,37 @@ func photoRequest(file string) *http.Request {
 	r.SetPathValue("file", file)
 	return r
 }
+
+// Long, narrow images are refused: resizing them needs far more memory than their pixel count
+// suggests. Up to 4:1 is fine.
+func TestLongNarrowPhoto(t *testing.T) {
+	source := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		size := map[string]image.Rectangle{"/tall": image.Rect(0, 0, 100, 500), "/wide": image.Rect(0, 0, 400, 100)}[r.URL.Path]
+		_ = jpeg.Encode(w, image.NewRGBA(size), nil)
+	}))
+	defer source.Close()
+	h := &Handler{Dir: t.TempDir(), HTTP: source.Client(), Allowed: []string{source.URL},
+		Lookup: func(key string) (string, bool) {
+			return map[string]string{"aa11": source.URL + "/tall", "bb22": source.URL + "/wide"}[key], true
+		}}
+	for file, want := range map[string]int{"aa11.jpg": http.StatusBadGateway, "bb22.jpg": http.StatusOK} {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, photoRequest(file))
+		if rec.Code != want {
+			t.Errorf("%s: status %d, want %d", file, rec.Code, want)
+		}
+	}
+}
+
+// No photo within the limits needs more memory than the whole resize budget, so none waits
+// for room that never comes; a tall one counts for far more than its pixels.
+func TestResizeMemory(t *testing.T) {
+	for _, s := range [][2]int{{6000, 4000}, {4000, 6000}, {4898, 4898}, {2449, 9796}, {9796, 2449}} {
+		if m := resizeMemory(s[0], s[1], 8); m > maxResizing {
+			t.Errorf("%dx%d (16-bit) needs %d MB, more than the budget of %d MB", s[0], s[1], m>>20, maxResizing>>20)
+		}
+	}
+	if tall, wide := resizeMemory(2449, 9796, 4), resizeMemory(9796, 2449, 4); tall < 2*wide {
+		t.Errorf("tall photo counts %d MB, wide one %d MB: the resize buffer of the tall one is missing", tall>>20, wide>>20)
+	}
+}

@@ -61,11 +61,27 @@ const retryAfter = 5 * time.Minute
 // asks for dozens of photos at once; the rest wait their turn.
 const maxDownloads = 4
 
-// maxResizing is how many pixels may be decoded and resized at the same time: three of the
-// largest photos allowed, or four phone photos (as many as are downloaded at a time). Without
-// it, four of the largest at once used up to 1.85 GB of memory; with it, 12 of the largest asked
-// for at once peaked at 1.75 GB in a container with the 2 GB limit of docker-compose.yml.
-const maxResizing = 3 * maxPixels
+// maxAspect is how many times longer one side of a photo may be than the other. Dish photos
+// are between 1:1 and about 16:9. A long, narrow image needs far more memory to resize than
+// its pixel count suggests (see resizeMemory), so it is refused.
+const maxAspect = 4
+
+// resizeMemory estimates the memory, in bytes, that decoding a w x h photo and making both
+// sizes of it needs: the decoded image (4 bytes per pixel, 8 for 16-bit images), the resizer's
+// temporary buffer for each size (32 bytes per output column and source row) and the outputs.
+func resizeMemory(w, h, bytesPerPixel int) int {
+	largeW := min(w, LargeWidth)
+	largeH := (h*largeW + w/2) / w
+	side := min(w, h)
+	return w*h*bytesPerPixel + largeW*h*32 + largeW*largeH*4 + Size*side*32 + Size*Size*4
+}
+
+// maxResizing is how much memory (as estimated by resizeMemory) decoding and resizing may use
+// at the same time: three of the largest photos allowed, or four phone photos (as many as are
+// downloaded at a time). Without it, four of the largest at once used up to 1.85 GB of memory;
+// with it, 12 of the largest asked for at once peaked at 1.75 GB in a container with the 2 GB
+// limit of docker-compose.yml. No photo within maxPixels and maxAspect needs more than this.
+var maxResizing = 3 * resizeMemory(6000, 4000, 4)
 
 var (
 	errNotAPhoto      = errors.New("image is a placeholder, not a photo")
@@ -90,11 +106,11 @@ type Handler struct {
 	inFlight map[string]*download // photos being downloaded right now, by key
 	failed   map[string]time.Time // when a photo's last download failed, by key
 	slots    chan struct{}        // one per running download, at most maxDownloads
-	resizing *budget              // pixels being resized, at most maxResizing
+	resizing *budget              // memory used for resizing, at most maxResizing
 }
 
-// budget hands out a limited amount (here: pixels) in the order it was asked for, so a large
-// photo waiting for room is not overtaken by small ones again and again.
+// budget hands out a limited amount (here: bytes of memory) in the order it was asked for, so
+// a large photo waiting for room is not overtaken by small ones again and again.
 type budget struct {
 	mu      sync.Mutex
 	free    int
@@ -280,20 +296,23 @@ func (h *Handler) fetch(url, key string) error {
 	if err != nil {
 		return fmt.Errorf("photo %s: %w", url, err)
 	}
-	if config.Width <= 0 || config.Height <= 0 {
-		return fmt.Errorf("photo %s: %dx%d has no pixels", url, config.Width, config.Height)
-	}
-	pixels := config.Width * config.Height
-	if pixels > maxPixels {
-		return fmt.Errorf("photo %s: %dx%d is too large", url, config.Width, config.Height)
+	w, ht := config.Width, config.Height
+	switch {
+	case w <= 0 || ht <= 0:
+		return fmt.Errorf("photo %s: %dx%d has no pixels", url, w, ht)
+	case w*ht > maxPixels:
+		return fmt.Errorf("photo %s: %dx%d is too large", url, w, ht)
+	case w > maxAspect*ht || ht > maxAspect*w:
+		return fmt.Errorf("photo %s: %dx%d is too long and narrow", url, w, ht)
 	}
 	// Wait until there is room to decode and resize it (see maxResizing). A 16-bit image takes
-	// twice the memory once decoded, so it counts double.
-	weight := pixels
+	// twice the memory once decoded.
+	bytesPerPixel := 4
 	switch config.ColorModel {
 	case color.RGBA64Model, color.NRGBA64Model, color.Gray16Model:
-		weight *= 2
+		bytesPerPixel = 8
 	}
+	weight := min(resizeMemory(w, ht, bytesPerPixel), maxResizing)
 	h.resizing.take(weight)
 	defer h.resizing.give(weight)
 	src, _, err := image.Decode(bytes.NewReader(raw))

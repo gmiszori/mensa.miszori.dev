@@ -214,10 +214,12 @@ with a local certificate.
   downloaded only from ETH's and FOOD2050's image addresses, redirects included, so a broken
   or hostile source can't make the server call other addresses. A failed download is retried
   after 5 minutes at the earliest.
-- **Size limits on photos.** A source's image may be at most 15 MB and 24 megapixels. Its size is
-  checked before decoding, so one oversized image can't exhaust the memory. At most four photos
-  are downloaded at a time, each only once, and at most 72 megapixels are resized at a time (three
-  of the largest photos), so photos arriving together can't either.
+- **Size limits on photos.** A source's image may be at most 15 MB and 24 megapixels, and no side
+  more than four times as long as the other. Its size is checked before decoding, so one
+  oversized image can't exhaust the memory. At most four photos are downloaded at a time, each
+  only once, and resizing at the same time may use at most the memory of three of the largest
+  photos (counting the resizer's buffers, which grow with a photo's height), so photos arriving
+  together can't either. An image that makes a decoder crash fails only that photo.
 - **No accounts, no personal data.** Nothing on the server can be changed from outside:
   refreshes run only on the timer. Responses from the sources are size-limited. The logs leave
   out visitors' addresses and all request headers, so nothing personal is stored.
