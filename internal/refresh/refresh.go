@@ -252,6 +252,8 @@ func (r *Refresher) food2050Week(ctx context.Context, c catalog.Canteen, weekSta
 //     those pages are checked again on every refresh. Until then a page may already show the
 //     photo from the last time the recipe was served, so having a photo doesn't mean it is
 //     the day's.
+//   - a different dish than the one cached: a page's address names a counter and a day, so a
+//     swapped dish has the same address.
 //   - dishes without prices: those aren't cached, so prices published later still show.
 //
 // A failed page leaves the dish with what was cached for it, if anything.
@@ -264,11 +266,15 @@ func (r *Refresher) addDetails(ctx context.Context, items map[string][]food2050.
 			if it.DetailURL == "" {
 				continue
 			}
+			name := it.Dish.Name.DE
 			cached, ok := r.Store.CachedDetail(it.DetailURL)
-			if ok && date != today && date != tomorrow {
+			if ok && cached.Dish == name && date != today && date != tomorrow {
 				it.Dish.Prices, it.Dish.Photo, it.Dish.Nutrition = cached.Prices, cached.Photo, cached.Nutrition
 				continue
 			}
+			// After a failure, use what was cached for this dish. Entries cached before
+			// names were kept count too.
+			fallback := ok && (cached.Dish == name || cached.Dish == "")
 			wg.Add(1)
 			go func() {
 				defer wg.Done()
@@ -277,12 +283,14 @@ func (r *Refresher) addDetails(ctx context.Context, items map[string][]food2050.
 				d, err := r.Food2050.Detail(ctx, it.DetailURL)
 				if err != nil {
 					r.Log.Debug("detail page failed", "url", it.DetailURL, "err", err)
-					// keep what we knew, if anything
-					it.Dish.Prices, it.Dish.Photo, it.Dish.Nutrition = cached.Prices, cached.Photo, cached.Nutrition
+					if fallback {
+						it.Dish.Prices, it.Dish.Photo, it.Dish.Nutrition = cached.Prices, cached.Photo, cached.Nutrition
+					}
 					return
 				}
 				it.Dish.Prices, it.Dish.Photo, it.Dish.Nutrition = d.Prices, d.Photo, d.Nutrition
 				if d.Prices != (menu.Prices{}) {
+					d.Dish = name
 					r.Store.CacheDetail(it.DetailURL, d)
 				}
 			}()

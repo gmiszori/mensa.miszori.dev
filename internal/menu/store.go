@@ -45,6 +45,10 @@ type Detail struct {
 	Prices    Prices     `json:"prices"`
 	Photo     string     `json:"photo,omitempty"`
 	Nutrition *Nutrition `json:"nutrition,omitempty"`
+	// Dish is the (German) name of the dish the page was for when it was cached. A page's
+	// address names a counter and a day, not a dish, so a canteen that swaps a planned dish
+	// shows a different dish at the same address. Empty in entries cached before this field.
+	Dish string `json:"dish,omitempty"`
 }
 
 // storeVersion is the format this code writes. To change the format, add a step to

@@ -154,8 +154,9 @@ func (p *pages) RoundTrip(r *http.Request) (*http.Response, error) {
 	return &http.Response{StatusCode: http.StatusOK, Header: http.Header{}, Body: io.NopCloser(bytes.NewReader(body)), Request: r}, nil
 }
 
-// A page without a dish keeps what was cached for the dish, and a dish without prices isn't
-// cached, so prices published later still show.
+// A detail page is cached for the dish it was fetched for: a canteen that swaps a planned dish
+// shows a new dish at the same address. A page without a dish keeps what was cached for that
+// dish, and a dish without prices isn't cached, so prices published later still show.
 func TestDetailCache(t *testing.T) {
 	read := func(name string) []byte {
 		b, err := os.ReadFile(filepath.Join("..", "food2050", "testdata", name))
@@ -164,24 +165,28 @@ func TestDetailCache(t *testing.T) {
 		}
 		return b
 	}
-	empty := read("week-empty-2026-12.html")
+	good, empty := read("detail-2026-10.html"), read("week-empty-2026-12.html") // prices 9, 11, 15
 	noPrices := []byte(`<script>self.__next_f.push([1,"0:{\"__typename\":\"OutletMenuItemDish\",\"prices\":[],\"served\":{\"name\":\"Dessert\",\"imageUrl\":\"https://storage.googleapis.com/dish-images-prod/dessert\"}}\n"])</script>`)
 	transport := &pages{requests: map[string]int{}, body: map[string][]byte{
-		"/failing": empty, "/failing-new": empty, "/no-prices": noPrices,
+		"/swapped": good, "/failing": empty, "/failing-other": empty, "/failing-old": empty, "/no-prices": noPrices,
 	}}
 	store, err := menu.Open(filepath.Join(t.TempDir(), "menus.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	u := func(path string) string { return "https://app.food2050.ch" + path }
-	store.CacheDetail(u("/failing"), menu.Detail{Prices: menu.Prices{Student: 3}})
+	store.CacheDetail(u("/swapped"), menu.Detail{Prices: menu.Prices{Student: 1}, Dish: "Alt"})
+	store.CacheDetail(u("/same"), menu.Detail{Prices: menu.Prices{Student: 2}, Dish: "Gleich"})
+	store.CacheDetail(u("/failing"), menu.Detail{Prices: menu.Prices{Student: 3}, Dish: "Kaputt"})
+	store.CacheDetail(u("/failing-other"), menu.Detail{Prices: menu.Prices{Student: 4}, Dish: "Anders"})
+	store.CacheDetail(u("/failing-old"), menu.Detail{Prices: menu.Prices{Student: 5}}) // cached before names were kept
 
 	const date, today = "2026-10-20", "2026-10-19"
 	item := func(path, name string) food2050.Item {
 		return food2050.Item{DetailURL: u(path), Dish: menu.Dish{Name: menu.Same(name)}}
 	}
 	items := map[string][]food2050.Item{
-		date: {item("/failing-new", "Neu"), item("/no-prices", "Dessert")},
+		date: {item("/swapped", "Neu"), item("/same", "Gleich"), item("/failing-other", "Neu"), item("/failing-old", "Neu"), item("/no-prices", "Dessert")},
 		// today's pages are fetched on every refresh
 		today: {item("/failing", "Kaputt")},
 	}
@@ -199,20 +204,27 @@ func TestDetailCache(t *testing.T) {
 		t.Error("/no-prices: the page wasn't read (no photo)")
 	}
 	for path, want := range map[string]float64{
-		"/failing":     3, // failed: what was cached
-		"/failing-new": 0, // failed, nothing cached
-		"/no-prices":   0,
+		"/swapped":       9, // fetched again: another dish than the one cached
+		"/same":          2, // the cached dish, not fetched
+		"/failing":       3, // failed: what was cached for this dish
+		"/failing-other": 0, // failed: what was cached was for another dish
+		"/failing-old":   5, // failed: cached before names were kept
+		"/no-prices":     0,
 	} {
 		if prices[path] != want {
 			t.Errorf("%s: student price %v, want %v", path, prices[path], want)
 		}
 	}
+	if n := transport.requests["/same"]; n != 0 {
+		t.Errorf("/same fetched %d times, want 0", n)
+	}
+	if d, _ := store.CachedDetail(u("/swapped")); d.Dish != "Neu" || d.Prices.Student != 9 {
+		t.Errorf("/swapped cached as %+v", d)
+	}
 	if d, _ := store.CachedDetail(u("/failing")); d.Prices.Student != 3 {
 		t.Errorf("/failing: cache overwritten with %+v", d)
 	}
-	for _, path := range []string{"/failing-new", "/no-prices"} {
-		if _, ok := store.CachedDetail(u(path)); ok {
-			t.Errorf("%s: cached without prices", path)
-		}
+	if _, ok := store.CachedDetail(u("/no-prices")); ok {
+		t.Error("a dish without prices was cached")
 	}
 }
