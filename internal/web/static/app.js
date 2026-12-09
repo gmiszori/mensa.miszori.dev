@@ -360,6 +360,12 @@
   let lastLayout = '';
   let columnsNow = columnCount();
   function placeCards() {
+    // Hidden (while the page loads or a day switches), the cards can't be measured: laid out
+    // then, they would all land in the first column. They are laid out once shown.
+    if (!grid.getClientRects().length) {
+      lastLayout = '';
+      return;
+    }
     const order = rankCards();
     columnsNow = columnCount();
     const visibleDishes = (card) => card.querySelectorAll(`.dishes[data-meal="${state.meal}"] > .dish:not([hidden])`).length;
@@ -983,16 +989,45 @@
     const address = new URL(url);
     if (push) history.pushState(null, '', address.pathname + address.search);
     // The menus are shown again before the new day goes in: hidden, its cards would measure 0px
-    // and all land in the first column (see placeCards). Nothing is drawn in between.
+    // and all land in the first column (see placeCards). Nothing is drawn in between. Then the
+    // placeholders stay until the photos on the first screen are there.
     root.classList.remove('loading', 'waiting');
     showDay(doc);
     fade.cancel();
+    const photos = firstPhotos();
+    if (photos.length) {
+      root.classList.add('loading', 'waiting');
+      await photosSettled(photos);
+      if (switching) return; // a newer switch took over
+      root.classList.remove('loading', 'waiting');
+      placeCards(); // if anything changed while hidden
+    }
     fadeInMenus();
   }
 
   // The menus fade in where the placeholders were, without moving, so nothing jumps.
   function fadeInMenus() {
     if (!reduceMotion.matches) grid.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 250, easing: 'ease-out' });
+  }
+
+  // The menus are shown only once the photos on the first screen (and a little below) have
+  // loaded, or failed and been removed (see dropPhoto), so no photo pops in or leaves a gap as
+  // the visitor looks. firstPhotos needs the menus laid out; photosSettled waits for the
+  // photos, at most SETTLE_WAIT (a bit longer than sw.js waits for a photo it hasn't saved).
+  const SETTLE_WAIT = 3500;
+  function firstPhotos() {
+    const below = innerHeight * 1.5;
+    return [...grid.querySelectorAll('.thumb')]
+      .filter((img) => !img.complete && img.offsetParent && img.getBoundingClientRect().top < below);
+  }
+  function photosSettled(imgs) {
+    const each = imgs.map((img) => new Promise((resolve) => {
+      img.addEventListener('load', resolve, { once: true });
+      img.addEventListener('error', resolve, { once: true });
+      img.loading = 'eager'; // a lazy photo doesn't load while the menus are hidden
+      if (img.complete) resolve();
+    }));
+    return Promise.race([Promise.all(each), new Promise((resolve) => setTimeout(resolve, SETTLE_WAIT))]);
   }
 
   // showDay puts the day of doc, a page from the server or sw.js, in place of the one shown.
@@ -1744,11 +1779,23 @@
   showAppSetting();
   showMealLabel();
   setUpMenus();
-  // If the placeholders showed while the page loaded (see boot.js), the menus fade in over them.
-  if (root.classList.contains('waiting')) fadeInMenus();
   root.classList.remove('loading');
   lastLayout = '';
   placeCards(); // again, now that the cards can be measured
+  // The menus show once the photos on the first screen are there, fading in over the
+  // placeholders if those showed (see boot.js). Nothing is drawn while this is checked.
+  const shown = () => {
+    if (root.classList.contains('waiting')) fadeInMenus();
+    root.classList.remove('loading');
+    placeCards(); // if anything changed while hidden
+  };
+  const firstScreen = firstPhotos();
+  if (firstScreen.length) {
+    root.classList.add('loading');
+    photosSettled(firstScreen).then(shown);
+  } else {
+    shown();
+  }
   markCalendar();
   showOtherDay();
   setShift(0);

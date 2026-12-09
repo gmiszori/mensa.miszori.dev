@@ -30,7 +30,10 @@
   if (settings.search === true) root.dataset.search = '';
   // So does the footer, unless the visitor removed it.
   if (settings.noFooter === true) root.dataset.noFooter = '';
+  // The menus stay hidden until app.js has laid them out and the photos on the first screen are
+  // there (see photosSettled); placeholders show if that takes long enough to notice. In case
+  // app.js never runs, the menus show after 4 seconds anyway.
   root.classList.add('loading');
   setTimeout(() => root.classList.add('waiting'), 400);
-  setTimeout(() => root.classList.remove('loading'), 3000);
+  setTimeout(() => root.classList.remove('loading'), 4000);
 })();
