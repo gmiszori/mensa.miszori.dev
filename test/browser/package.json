@@ -1,0 +1,12 @@
+{
+  "name": "mensaplan-browser-tests",
+  "private": true,
+  "description": "Browser tests of the site's JavaScript (app.js, sw.js), see README.md here.",
+  "type": "module",
+  "scripts": {
+    "test": "node --test --test-concurrency=1 tests/"
+  },
+  "devDependencies": {
+    "puppeteer-core": "25.19.0"
+  }
+}

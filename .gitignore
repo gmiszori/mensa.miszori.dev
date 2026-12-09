@@ -11,3 +11,6 @@
 
 # Local editor and assistant settings
 .claude/
+
+# Browser tests: installed packages
+node_modules/

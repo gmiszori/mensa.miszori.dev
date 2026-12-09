@@ -1,0 +1,209 @@
+// The site for the browser tests: the real web server, with menus made up here instead of
+// fetched from the canteens, so the tests don't depend on what the canteens publish (or on
+// weekends and holidays without menus). Photos go through the real photo handler, from a
+// made-up source in this program.
+//
+//	go run ./test/browser/site -addr 127.0.0.1:18090
+//
+// It prints "ready <address>" once it listens. Besides the site, it answers a few addresses
+// the tests use to change things:
+//
+//	POST /__test/change?day=YYYY-MM-DD   renames the first dish of that day ("... (changed)")
+//	POST /__test/mode?delay=ms           answers everything after that long
+//	POST /__test/mode?down=1             drops every connection, as if offline
+//	POST /__test/mode                    back to normal
+//	GET  /__test/log                     the page and /api/days requests since the last call
+//	                                     (pages fetched by app.js are marked " (app)")
+package main
+
+import (
+	"encoding/json"
+	"flag"
+	"fmt"
+	"hash/fnv"
+	"image"
+	"image/color"
+	"image/draw"
+	"image/jpeg"
+	"log"
+	"log/slog"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strconv"
+	"sync"
+	"time"
+
+	"mensaplan/internal/catalog"
+	"mensaplan/internal/menu"
+	"mensaplan/internal/photos"
+	"mensaplan/internal/web"
+)
+
+// Days is how many days have menus, from today on.
+const Days = 5
+
+func main() {
+	addr := flag.String("addr", "127.0.0.1:18090", "where to listen")
+	flag.Parse()
+
+	zone, err := time.LoadLocation("Europe/Zurich")
+	if err != nil {
+		log.Fatal(err)
+	}
+	cat, err := catalog.Load()
+	if err != nil {
+		log.Fatal(err)
+	}
+	dir, err := os.MkdirTemp("", "mensaplan-browser-test-")
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer os.RemoveAll(dir)
+	store, err := menu.Open(filepath.Join(dir, "menus.json"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	// The photo source: a 1200x800 picture in a colour of its own for every address.
+	source := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h := fnv.New32a()
+		h.Write([]byte(r.URL.Path))
+		v := h.Sum32()
+		img := image.NewRGBA(image.Rect(0, 0, 1200, 800))
+		draw.Draw(img, img.Bounds(), &image.Uniform{color.RGBA{uint8(v), uint8(v >> 8), uint8(v >> 16), 255}}, image.Point{}, draw.Src)
+		_ = jpeg.Encode(w, img, nil)
+	}))
+	defer source.Close()
+
+	fill(store, cat, zone, source.URL)
+	store.MarkUpdated("eth", time.Now())
+	store.MarkUpdated("food2050", time.Now())
+
+	logger := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelWarn}))
+	site := &web.Server{
+		Catalog: cat, Store: store, Zone: zone, Log: logger, Release: "test",
+		Photos: &photos.Handler{
+			Dir: filepath.Join(dir, "photos"), Lookup: store.PhotoURL, HTTP: source.Client(),
+			Allowed: []string{source.URL + "/"}, Log: logger,
+		},
+		StaleAfter: 6 * time.Hour,
+	}
+	t := &controls{site: site.Handler(), store: store, catalog: cat}
+
+	listener, err := net.Listen("tcp", *addr)
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println("ready", listener.Addr())
+	log.Fatal(http.Serve(listener, t))
+}
+
+// fill puts Days days of menus into the store: four canteens, each with three dishes for
+// lunch and two for dinner, most of them with a photo.
+func fill(store *menu.Store, cat *catalog.Catalog, zone *time.Location, photoSource string) {
+	today := time.Now().In(zone)
+	from := today.Format(time.DateOnly)
+	to := today.AddDate(0, 0, Days-1).Format(time.DateOnly)
+	diets := []string{"vegan", "vegetarian", "meat", "fish"}
+	for c, canteen := range cat.Canteens[:4] {
+		days := map[string]menu.Day{}
+		for d := range Days {
+			date := today.AddDate(0, 0, d).Format(time.DateOnly)
+			dish := func(meal string, n int) menu.Dish {
+				name := fmt.Sprintf("%s %s %d, day %d", canteen.ID, meal, n+1, d+1)
+				dish := menu.Dish{
+					Name: menu.Same(name), Description: menu.Same("With a side of test data"),
+					Diet: diets[(c+n)%len(diets)], Allergens: []string{"gluten"},
+					Prices: menu.Prices{Student: 6.5 + float64(n), Staff: 9, External: 11.5},
+				}
+				if n < 2 { // the third dish of a meal has no photo
+					dish.Photo = photoSource + "/" + strconv.Itoa(c) + "/" + date + "/" + meal + strconv.Itoa(n) + ".jpg"
+				}
+				return dish
+			}
+			days[date] = menu.Day{
+				Lunch:  menu.Meal{From: "11:00", To: "14:00", Dishes: []menu.Dish{dish("lunch", 0), dish("lunch", 1), dish("lunch", 2)}},
+				Dinner: menu.Meal{From: "17:00", To: "23:59", Dishes: []menu.Dish{dish("dinner", 0), dish("dinner", 1)}},
+			}
+		}
+		store.Replace(canteen.ID, from, to, days)
+	}
+}
+
+// controls answers the tests' own addresses (see the top of this file) and passes everything
+// else to the site, slowed down or dropped as the tests ask.
+type controls struct {
+	site    http.Handler
+	store   *menu.Store
+	catalog *catalog.Catalog
+
+	mu    sync.Mutex
+	delay time.Duration
+	down  bool
+	log   []string
+}
+
+func (c *controls) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	switch r.URL.Path {
+	case "/__test/change":
+		c.change(w, r.URL.Query().Get("day"))
+		return
+	case "/__test/mode":
+		ms, _ := strconv.Atoi(r.URL.Query().Get("delay"))
+		c.mu.Lock()
+		c.delay, c.down = time.Duration(ms)*time.Millisecond, r.URL.Query().Has("down")
+		c.mu.Unlock()
+		return
+	case "/__test/log":
+		c.mu.Lock()
+		entries := c.log
+		c.log = nil
+		c.mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(append([]string{}, entries...))
+		return
+	}
+
+	c.mu.Lock()
+	delay, down := c.delay, c.down
+	if r.URL.Path == "/api/days" || r.URL.Path == "/" && r.URL.RawQuery != "" {
+		entry := r.URL.RequestURI()
+		if r.Header.Get("X-Mensaplan-Page") == "1" {
+			entry += " (app)"
+		}
+		c.log = append(c.log, entry)
+	}
+	c.mu.Unlock()
+	if down {
+		if conn, _, err := http.NewResponseController(w).Hijack(); err == nil {
+			conn.Close()
+		}
+		return
+	}
+	time.Sleep(delay)
+	c.site.ServeHTTP(w, r)
+}
+
+// change renames the first lunch and dinner dish of a day's first canteen, so the day's page
+// changes.
+func (c *controls) change(w http.ResponseWriter, day string) {
+	menus := c.store.On(day)
+	for _, canteen := range c.catalog.Canteens {
+		d, ok := menus[canteen.ID]
+		if !ok {
+			continue
+		}
+		lunch := append([]menu.Dish{}, d.Lunch.Dishes...)
+		dinner := append([]menu.Dish{}, d.Dinner.Dishes...)
+		lunch[0].Name = menu.Same(lunch[0].Name.EN + " (changed)")
+		dinner[0].Name = menu.Same(dinner[0].Name.EN + " (changed)")
+		d.Lunch.Dishes, d.Dinner.Dishes = lunch, dinner
+		c.store.Replace(canteen.ID, day, day, map[string]menu.Day{day: d})
+		fmt.Fprintln(w, "changed", canteen.ID, day)
+		return
+	}
+	http.Error(w, "no menus on "+day, http.StatusNotFound)
+}
