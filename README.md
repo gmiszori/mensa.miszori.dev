@@ -113,7 +113,7 @@ Browser ─► proxy ─► Caddy (HTTPS) ─► Mensaplan Zürich ◄───�
    (prices, filters, favourites, starred dishes) while placeholder cards show, filters
    instantly as you type or change settings, and animates opening dishes.
 4. **Photos.** The first request for a photo downloads the original once. It saves a 168 px
-   thumbnail and a 1080 px wide version in `data/photos/`. Photos of dishes that are no longer
+   thumbnail and an 828 px wide version in `data/photos/`. Photos of dishes that are no longer
    on any menu are deleted after each refresh.
 
 | Directory | What |
@@ -129,7 +129,7 @@ Browser ─► proxy ─► Caddy (HTTPS) ─► Mensaplan Zürich ◄───�
 | `docs/` | The demo GIF, and `og-image.html`, the source of the image shown when a link to the site is shared. |
 
 Routes: `/` is the page (`?day=YYYY-MM-DD&meal=lunch|dinner`).
-`/photos/<key>.jpg` and `/photos/<key>-large.jpg` serve photos. `/api/days` lists a short hash
+`/photos/<key>.jpg` and `/photos/<key>-large2.jpg` serve photos. `/api/days` lists a short hash
 of each offered day's page, which changes whenever its menus (or photos) do; the offline copies
 use it to see with one small request which saved days are current. `/healthz` answers while the
 server runs (Docker's health check uses it), shows the running version and lists sources that haven't refreshed for 6 hours

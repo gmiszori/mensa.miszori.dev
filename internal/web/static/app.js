@@ -356,18 +356,25 @@
   // for the window's width, each card going to the shortest one, so there are no gaps under
   // short cards. The layout is only redone when the order, what is shown or the number of
   // columns changes, so opening a dish never makes a canteen jump to another column.
+  // The number of columns depends only on the window's width, so it is read again only when
+  // that changes: reading it right after the menus changed would make the browser work out
+  // the page's styles just for that.
   const columnCount = () => Math.max(1, parseInt(getComputedStyle(grid).getPropertyValue('--columns'), 10) || 1);
   let lastLayout = '';
   let columnsNow = columnCount();
+  // The browser lays the page out once, when the cards are measured: they are all put into the
+  // first column and measured together, then shared out, rather than measured one at a time,
+  // which would make the browser lay the page out again for every card.
   function placeCards() {
-    // Hidden (while the page loads or a day switches), the cards can't be measured: laid out
-    // then, they would all land in the first column. They are laid out once shown.
-    if (!grid.getClientRects().length) {
+    // Hidden (while the page loads or a day switches, see html.loading in app.css), the cards
+    // can't be measured: laid out then, they would all land in the first column. They are laid
+    // out once shown. The class is checked rather than the grid, as asking the grid whether it
+    // shows would make the browser lay out the page right away.
+    if (root.classList.contains('loading')) {
       lastLayout = '';
       return;
     }
     const order = rankCards();
-    columnsNow = columnCount();
     const visibleDishes = (card) => card.querySelectorAll(`.dishes[data-meal="${state.meal}"] > .dish:not([hidden])`).length;
     const layout = `${columnsNow}|${order.map((c) => (c.hidden ? '-' : `${c.dataset.id}:${visibleDishes(c)}`)).join(',')}`;
     if (layout === lastLayout) return;
@@ -377,20 +384,25 @@
       grid.replaceChildren(...order);
     } else {
       const columns = Array.from({ length: columnsNow }, () => Object.assign(document.createElement('div'), { className: 'column' }));
+      columns[0].append(...order); // all columns are equally wide, so a card is as tall in any
       grid.replaceChildren(...columns);
+      const cardHeights = order.map((card) => (card.hidden ? 0 : card.offsetHeight));
       const heights = columns.map(() => 0);
-      for (const card of order) {
+      order.forEach((card, n) => {
         const i = heights.indexOf(Math.min(...heights));
-        columns[i].append(card);
-        if (!card.hidden) heights[i] += card.offsetHeight;
-      }
+        if (i > 0) columns[i].append(card);
+        heights[i] += cardHeights[n];
+      });
     }
     if (focused && focused !== document.activeElement && grid.contains(focused)) focused.focus({ preventScroll: true });
   }
   // Phones resize the window while scrolling (the address bar), so only a change in the number
   // of columns lays the cards out again.
   window.addEventListener('resize', () => {
-    if (columnCount() !== columnsNow) placeCards();
+    const columns = columnCount();
+    if (columns === columnsNow) return;
+    columnsNow = columns;
+    placeCards();
   });
   document.fonts?.ready.then(() => { lastLayout = ''; placeCards(); });
 
@@ -1108,9 +1120,8 @@
     showLanguage(); // the new elements' attributes
     window.scrollTo(0, 0);
     setShift(0);
+    lastLayout = ''; // new cards: setUpMenus lays them out (see apply)
     setUpMenus();
-    lastLayout = '';
-    placeCards();
     markCalendar();
     showOtherDay();
     if (!checkSaved()) saveDays();
@@ -1167,11 +1178,16 @@
   // Moves the bar, and tells what sticks under it how much of the window's top it still
   // covers (--bar-offset, see app.css). Whole pixels, so its edge and what sticks under it
   // meet without a gap.
+  //
+  // The bar's height is kept in barHeight, updated whenever it changes, rather than measured
+  // each time: measuring right after the menus changed (a day switched in) would make the
+  // browser lay out the page just for that.
+  let barHeight = topbar.offsetHeight;
   function setShift(px) {
     shift = px; // exact, so slow scrolling adds up
     const drawn = Math.round(px);
     topbar.style.transform = drawn > 0 ? `translateY(${-drawn}px)` : '';
-    root.style.setProperty('--bar-offset', `${topbar.offsetHeight - drawn}px`);
+    root.style.setProperty('--bar-offset', `${barHeight - drawn}px`);
   }
 
   window.addEventListener('scroll', () => {
@@ -1184,11 +1200,14 @@
       return;
     }
     // Never further out than the page has scrolled, so it is all the way in at the top.
-    const h = topbar.offsetHeight;
+    const h = barHeight;
     setShift(Math.min(Math.max(shift + dy, 0), h, y));
   }, { passive: true });
 
-  new ResizeObserver(() => setShift(Math.min(shift, topbar.offsetHeight))).observe(topbar);
+  new ResizeObserver(([entry]) => {
+    barHeight = Math.round(entry.borderBoxSize?.[0]?.blockSize ?? topbar.offsetHeight);
+    setShift(Math.min(shift, barHeight));
+  }).observe(topbar, { box: 'border-box' }); // its whole height, padding included
 
   // The day picker shows today with a dot and the days before it greyed out, by the visitor's
   // clock, so a page saved days ago still shows them right.

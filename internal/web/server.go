@@ -26,6 +26,7 @@ import (
 
 	"mensaplan/internal/catalog"
 	"mensaplan/internal/menu"
+	"mensaplan/internal/photos"
 )
 
 //go:embed templates static
@@ -55,6 +56,8 @@ type Server struct {
 func (s *Server) Handler() http.Handler {
 	s.page = template.Must(template.New("page.html").Funcs(template.FuncMap{
 		"price": formatPrice,
+		// The address of a dish's large photo, by its key.
+		"largePhoto": func(key string) string { return "/photos/" + key + photos.LargeSuffix + ".jpg" },
 	}).ParseFS(files, "templates/page.html"))
 
 	static, _ := fs.Sub(files, "static")

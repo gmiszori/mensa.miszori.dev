@@ -4,7 +4,7 @@
 // While online, app.js sends it the days the picker offers, and it saves, in this order:
 //   1. the pages and the CSS, JavaScript and fonts (a few hundred KB, a second or two),
 //   2. the small photos (about 8 KB each, a few MB in all),
-//   3. the large photos (about 120 KB each, some 40 MB in all), one at a time and at low priority.
+//   3. the large photos (about 75 KB each, some 30 MB in all), one at a time and at low priority.
 // Each step goes from the closest day to the latest. Whenever the visitor opens a dish, saving
 // pauses for a moment, so its photo has the connection to itself and the dish opens smoothly.
 // Phones stop service workers soon after the browser goes to the background, so the important
@@ -41,7 +41,8 @@ function today() {
 const SECURITY_HEADERS = ['Content-Security-Policy', 'X-Content-Type-Options', 'Referrer-Policy', 'Permissions-Policy'];
 const pageURL = (day) => new URL(`/?day=${day}`, self.location).href;
 const dayOf = (url) => new URL(url).searchParams.get('day');
-const photosOn = (html) => (html.match(/\/photos\/[0-9a-f]+(?:-large)?\.jpg/g) || [])
+// Large photos are named -large plus a number (see LargeSuffix in photos.go).
+const photosOn = (html) => (html.match(/\/photos\/[0-9a-f]+(?:-large\d*)?\.jpg/g) || [])
   .map((path) => new URL(path, self.location).href);
 
 self.addEventListener('install', () => self.skipWaiting());
@@ -143,6 +144,7 @@ async function save(days, version) {
 // those (the server didn't answer), a copy saved within the last hour counts as current.
 // Pages saved without the security headers (by the first versions) are saved again.
 async function savePage(pages, day, force = false, latest = null) {
+  await storing.get(day); // a new copy checkedPage is still saving
   const saved = await pages.match(pageURL(day));
   if (!force && saved && saved.headers.has('Content-Security-Policy')) {
     if (latest?.[day] ? saved.headers.get('x-hash') === latest[day] : Date.now() - Number(saved.headers.get('x-saved')) < HOUR) return;
@@ -223,9 +225,26 @@ async function pageVersions() {
   const versions = new Map();
   for (const request of await pages.keys()) {
     const page = await pages.match(request);
-    versions.set(dayOf(request.url), { version: versionOf(await page.clone().text()), saved: Number(page.headers.get('x-saved')) });
+    if (page) versions.set(dayOf(request.url), { version: (await pageInfo(request.url, page)).version, saved: Number(page.headers.get('x-saved')) });
   }
   return versions;
+}
+
+// pageInfo is what the saved page at url uses: the version of its static files and its photos. Saving
+// asks for it on every page shown, so it is read from each page only once and kept while this
+// worker runs, until the page is saved again (by its x-saved time): reading all ten pages each
+// time took some 50 ms on a mid-range phone, in which this worker answered nothing else, not
+// even the photos of the day being switched to.
+const infos = new Map(); // page address -> { saved, version, photos }
+async function pageInfo(url, page) {
+  const saved = page.headers.get('x-saved');
+  let info = infos.get(url);
+  if (!info || info.saved !== saved) {
+    const html = await page.clone().text();
+    info = { saved, version: versionOf(html), photos: photosOn(html) };
+    infos.set(url, info);
+  }
+  return info;
 }
 
 // saveStatic saves the CSS, JavaScript, icons and fonts the page uses, once per version of
@@ -280,7 +299,7 @@ async function prunePhotos() {
   const wanted = new Set();
   for (const day of await savedDays()) {
     const page = await pages.match(pageURL(day));
-    if (page) for (const url of photosOn(await page.text())) wanted.add(url);
+    if (page) for (const url of (await pageInfo(pageURL(day), page)).photos) wanted.add(url);
   }
   const photos = await caches.open(PHOTOS);
   const have = new Set((await photos.keys()).map((r) => r.url));
@@ -371,6 +390,7 @@ async function page(e, url) {
 // When app.js says the device is offline (X-Mensaplan-Offline), the saved copy comes at once:
 // this worker's navigator.onLine doesn't always agree with the page's.
 const CHECK_WAIT = 300;
+const storing = new Map(); // day -> the new copy being saved
 
 async function checkedPage(e, day) {
   const pages = await caches.open(PAGES);
@@ -385,10 +405,13 @@ async function checkedPage(e, day) {
     const headers = pageHeaders(response.headers);
     const html = await response.text();
     // Saved like any page, right away rather than after the photos being saved, but not
-    // waited for: its static files might take a moment.
-    e.waitUntil(storePage(pages, day, new Response(html, { headers })).then(() => {
+    // waited for: its static files might take a moment. Saving the days meanwhile (app.js asks
+    // for it as soon as the day shows) waits for it, see savePage.
+    const stored = storePage(pages, day, new Response(html, { headers })).then(() => {
       saving = saving.then(pruneStatic).catch(() => {});
-    }, () => {}));
+    }, () => {}).finally(() => { if (storing.get(day) === stored) storing.delete(day); });
+    storing.set(day, stored);
+    e.waitUntil(stored);
     return new Response(html, { headers });
   } catch {
     return savedPage(day);

@@ -5,8 +5,8 @@
 // far too big for a phone. The first request for a photo downloads it once and saves both
 // sizes on disk; every later request is served from those files.
 //
-// Pages link to /photos/<key>.jpg (thumbnail) and /photos/<key>-large.jpg, where key is
-// menu.PhotoKey of the source URL. The handler only fetches URLs it can look up by key, i.e.
+// Pages link to /photos/<key>.jpg (thumbnail) and /photos/<key>-large2.jpg (see LargeSuffix),
+// where key is menu.PhotoKey of the source URL. The handler only fetches URLs it can look up by key, i.e.
 // photos of dishes on the menus, so it cannot be abused to download arbitrary addresses.
 package photos
 
@@ -36,8 +36,26 @@ import (
 const Size = 168
 
 // LargeWidth is the width of the large photo: an opened dish shows it nearly as wide as a
-// phone screen (about 350px), so this is sharp at three times that.
-const LargeWidth = 1080
+// phone screen (about 350px), so this is sharp at well over twice that. With LargeQuality,
+// such a photo is about 75 KB, little more than half of one 1080 pixels wide at quality 80,
+// which phones download for every dish on every day they keep for offline use.
+const LargeWidth = 828
+
+// Quality and LargeQuality are the JPEG qualities of the thumbnail and the large photo.
+const (
+	Quality      = 80
+	LargeQuality = 75
+)
+
+// LargeSuffix ends the large photo's name (<key>-large2.jpg). Its number goes up whenever
+// LargeWidth or LargeQuality change: browsers keep a photo for a month and the offline copies
+// for as long as a page shows it, so only a new name makes them fetch the new size. The
+// earlier name, -large, is still answered with the current photo.
+const LargeSuffix = "-large2"
+
+// oldLargeSuffixes are the names of earlier sizes, answered like LargeSuffix; their files
+// are deleted by Prune.
+var oldLargeSuffixes = []string{"-large"}
 
 // minSide sorts out placeholders: for some dishes ETH returns a small caterer logo instead of
 // a photo. The logos seen so far are 326 pixels on their short side, the smallest real ETH
@@ -88,7 +106,8 @@ var (
 	errRecentlyFailed = errors.New("photo download failed recently")
 )
 
-// Handler serves GET /photos/{file}, where file is "<key>.jpg" or "<key>-large.jpg".
+// Handler serves GET /photos/{file}, where file is "<key>.jpg" or "<key>-large2.jpg" (or an
+// earlier name of the large photo, see LargeSuffix).
 type Handler struct {
 	Dir    string                                 // where thumbnails are cached
 	Lookup func(key string) (url string, ok bool) // source URL of a photo key (menu.Store.PhotoURL)
@@ -158,12 +177,15 @@ type download struct {
 
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	name, ok := strings.CutSuffix(r.PathValue("file"), ".jpg")
-	key, _ := strings.CutSuffix(name, "-large")
+	key, large := largeKey(name)
 	if !ok || !validKey(key) {
 		http.NotFound(w, r)
 		return
 	}
-	path := filepath.Join(h.Dir, name+".jpg")
+	path := filepath.Join(h.Dir, key+".jpg")
+	if large {
+		path = filepath.Join(h.Dir, key+LargeSuffix+".jpg")
+	}
 	none := filepath.Join(h.Dir, key+".logo") // marks keys that turned out not to be photos
 	if _, err := os.Stat(none); err == nil {
 		http.NotFound(w, r)
@@ -241,13 +263,36 @@ func (h *Handler) fetchOnce(url, key string) (err error) {
 		err = d.err
 	}()
 
-	// Another request may have finished this photo between our caller's check and now.
-	if _, err := os.Stat(filepath.Join(h.Dir, key+".jpg")); err != nil {
+	// Another request may have finished this photo between our caller's check and now. A
+	// photo saved before the large size changed has a thumbnail but no large photo of the
+	// current size: it is downloaded again.
+	if !h.saved(key) {
 		slots <- struct{}{}
 		defer func() { <-slots }() // runs first, also after a panic
 		d.err = h.fetch(url, key)
 	}
 	return d.err
+}
+
+// saved reports whether both sizes of a photo are on disk.
+func (h *Handler) saved(key string) bool {
+	for _, name := range []string{key + ".jpg", key + LargeSuffix + ".jpg"} {
+		if _, err := os.Stat(filepath.Join(h.Dir, name)); err != nil {
+			return false
+		}
+	}
+	return true
+}
+
+// largeKey splits the name of a photo file (without .jpg) into its key and whether it is the
+// large photo, by its current or an earlier name.
+func largeKey(name string) (key string, large bool) {
+	for _, suffix := range append([]string{LargeSuffix}, oldLargeSuffixes...) {
+		if key, ok := strings.CutSuffix(name, suffix); ok {
+			return key, true
+		}
+	}
+	return name, false
 }
 
 // allowed reports whether a photo may be downloaded from url.
@@ -347,17 +392,17 @@ func (h *Handler) fetch(url, key string) error {
 	}
 	// The thumbnail is written last: pages only link to the large photo after showing the
 	// thumbnail, so by then both exist.
-	if err := save(large, filepath.Join(h.Dir, key+"-large.jpg")); err != nil {
+	if err := save(large, filepath.Join(h.Dir, key+LargeSuffix+".jpg"), LargeQuality); err != nil {
 		return err
 	}
-	return save(thumb, filepath.Join(h.Dir, key+".jpg"))
+	return save(thumb, filepath.Join(h.Dir, key+".jpg"), Quality)
 }
 
-// save writes img as a JPEG. It writes to a temporary name first so a half-written file is
-// never served.
-func save(img image.Image, path string) error {
+// save writes img as a JPEG of the given quality. It writes to a temporary name first so a
+// half-written file is never served.
+func save(img image.Image, path string, quality int) error {
 	var buf bytes.Buffer
-	if err := jpeg.Encode(&buf, img, &jpeg.Options{Quality: 80}); err != nil {
+	if err := jpeg.Encode(&buf, img, &jpeg.Options{Quality: quality}); err != nil {
 		return err
 	}
 	tmp := fmt.Sprintf("%s.%d.tmp", path, time.Now().UnixNano())
@@ -368,7 +413,8 @@ func save(img image.Image, path string) error {
 }
 
 // Prune deletes cached photos whose key Lookup no longer knows, i.e. photos of dishes that
-// are no longer on any menu, and temporary files left behind by a crash.
+// are no longer on any menu, large photos of an earlier size (see LargeSuffix), and temporary
+// files left behind by a crash.
 func (h *Handler) Prune() (removed int, err error) {
 	entries, err := os.ReadDir(h.Dir)
 	if errors.Is(err, os.ErrNotExist) {
@@ -388,10 +434,10 @@ func (h *Handler) Prune() (removed int, err error) {
 			// so those photos are tried again.
 			stale = true
 		} else {
-			key, _, _ := strings.Cut(name, ".")
-			key = strings.TrimSuffix(key, "-large")
+			base, _, _ := strings.Cut(name, ".")
+			key, large := largeKey(base)
 			_, known := h.Lookup(key)
-			stale = !known
+			stale = !known || large && base != key+LargeSuffix
 		}
 		if stale && os.Remove(filepath.Join(h.Dir, name)) == nil {
 			removed++

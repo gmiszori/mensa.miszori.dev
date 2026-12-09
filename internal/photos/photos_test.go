@@ -60,8 +60,9 @@ func TestHandler(t *testing.T) {
 		t.Errorf("thumbnail is %v, want %dx%d", b, Size, Size)
 	}
 
-	// The large photo was saved by the same download and keeps the original 3:2 shape.
-	rec = get("/photos/aa11-large.jpg")
+	// The large photo was saved by the same download and keeps the original 3:2 shape. The
+	// earlier name of the large photo gets the same one.
+	rec = get("/photos/aa11" + LargeSuffix + ".jpg")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("large photo: status %d", rec.Code)
 	}
@@ -72,15 +73,19 @@ func TestHandler(t *testing.T) {
 	if b := img.Bounds(); b.Dx() != LargeWidth || b.Dy() != LargeWidth*2/3 {
 		t.Errorf("large photo is %v, want %dx%d", b, LargeWidth, LargeWidth*2/3)
 	}
+	if old := get("/photos/aa11-large.jpg"); old.Code != http.StatusOK || !bytes.Equal(old.Body.Bytes(), rec.Body.Bytes()) {
+		t.Errorf("the earlier name of the large photo: status %d, or not the current photo", old.Code)
+	}
 
 	for path, want := range map[string]int{
-		"/photos/dd44.jpg":       http.StatusOK,
-		"/photos/bb22.jpg":       http.StatusNotFound, // a logo, not a photo
-		"/photos/cc33.jpg":       http.StatusNotFound, // not a dish on the menu
-		"/photos/..%2Fetc.jpg":   http.StatusNotFound, // not a valid key
-		"/photos/aa11.png":       http.StatusNotFound,
-		"/photos/bb22-large.jpg": http.StatusNotFound,
-		"/photos/aa11-small.jpg": http.StatusNotFound,
+		"/photos/dd44.jpg":        http.StatusOK,
+		"/photos/bb22.jpg":        http.StatusNotFound, // a logo, not a photo
+		"/photos/cc33.jpg":        http.StatusNotFound, // not a dish on the menu
+		"/photos/..%2Fetc.jpg":    http.StatusNotFound, // not a valid key
+		"/photos/aa11.png":        http.StatusNotFound,
+		"/photos/bb22-large.jpg":  http.StatusNotFound,
+		"/photos/bb22-large2.jpg": http.StatusNotFound,
+		"/photos/aa11-small.jpg":  http.StatusNotFound,
 	} {
 		if got := get(path).Code; got != want {
 			t.Errorf("%s: status %d, want %d", path, got, want)
@@ -148,8 +153,9 @@ func TestOneDownloadPerPhoto(t *testing.T) {
 
 func TestPrune(t *testing.T) {
 	dir := t.TempDir()
-	// cc.logo marks a dish no longer on the menu; aa.none is a marker of an earlier version.
-	for _, name := range []string{"aa.jpg", "aa-large.jpg", "aa.none", "bb.jpg", "bb-large.jpg", "cc.logo"} {
+	// cc.logo marks a dish no longer on the menu; aa.none is a marker of an earlier version,
+	// aa-large.jpg the large photo in an earlier size.
+	for _, name := range []string{"aa.jpg", "aa" + LargeSuffix + ".jpg", "aa-large.jpg", "aa.none", "bb.jpg", "bb" + LargeSuffix + ".jpg", "cc.logo"} {
 		if err := os.WriteFile(filepath.Join(dir, name), nil, 0o644); err != nil {
 			t.Fatal(err)
 		}
@@ -160,8 +166,50 @@ func TestPrune(t *testing.T) {
 		t.Fatal(err)
 	}
 	left, _ := os.ReadDir(dir)
-	if removed != 4 || len(left) != 2 {
-		t.Errorf("removed %d, %d files left; want 4 removed and aa's two photos kept", removed, len(left))
+	if removed != 5 || len(left) != 2 {
+		t.Errorf("removed %d, %d files left; want 5 removed and aa's two photos kept", removed, len(left))
+	}
+}
+
+// A photo saved before the large size changed has its thumbnail, but no large photo of the
+// current size: asking for that downloads the photo again, and both sizes are there after.
+func TestLargeOfAnEarlierSize(t *testing.T) {
+	var downloads atomic.Int32
+	source := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		downloads.Add(1)
+		_ = jpeg.Encode(w, image.NewRGBA(image.Rect(0, 0, 1400, 1000)), nil)
+	}))
+	defer source.Close()
+	dir := t.TempDir()
+	for _, name := range []string{"aa11.jpg", "aa11-large.jpg"} { // the earlier sizes
+		if err := os.WriteFile(filepath.Join(dir, name), []byte("old"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	h := &Handler{
+		Dir: dir, HTTP: source.Client(), Allowed: []string{source.URL + "/"},
+		Lookup: func(key string) (string, bool) { return source.URL + "/photo", key == "aa11" },
+	}
+	get := func(file string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(http.MethodGet, "/photos/"+file, nil)
+		r.SetPathValue("file", file)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, r)
+		return rec
+	}
+
+	if rec := get("aa11.jpg"); rec.Code != http.StatusOK || rec.Body.String() != "old" || downloads.Load() != 0 {
+		t.Errorf("thumbnail: status %d, %d downloads; want the saved one, no download", rec.Code, downloads.Load())
+	}
+	rec := get("aa11" + LargeSuffix + ".jpg")
+	if rec.Code != http.StatusOK || downloads.Load() != 1 {
+		t.Fatalf("large photo: status %d, %d downloads; want 200 after one download", rec.Code, downloads.Load())
+	}
+	if img, err := jpeg.Decode(bytes.NewReader(rec.Body.Bytes())); err != nil || img.Bounds().Dx() != LargeWidth {
+		t.Errorf("large photo: %v, err %v; want %d wide", img.Bounds(), err, LargeWidth)
+	}
+	if thumb, _ := os.ReadFile(filepath.Join(dir, "aa11.jpg")); string(thumb) == "old" {
+		t.Error("the thumbnail wasn't saved again with the large photo")
 	}
 }
 
