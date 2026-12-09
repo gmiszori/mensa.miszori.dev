@@ -4,7 +4,7 @@
   "description": "Browser tests of the site's JavaScript (app.js, sw.js), see README.md here.",
   "type": "module",
   "scripts": {
-    "test": "node --test --test-concurrency=1 tests/"
+    "test": "node --test --test-concurrency=1 \"tests/*.test.mjs\""
   },
   "devDependencies": {
     "puppeteer-core": "25.19.0"
