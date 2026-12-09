@@ -265,13 +265,19 @@ self.addEventListener('fetch', (e) => {
 });
 
 // photo answers from the saved photos, or else from the network. A photo from the network is
-// kept too, so a photo the visitor opened isn't downloaded again by the next save.
+// kept too, so a photo the visitor opened isn't downloaded again by the next save. A photo not
+// saved yet fails at once when the device says it is offline, and when the network doesn't
+// answer within NETWORK_WAIT (iPhones in flight mode keep the request waiting): app.js then
+// shows the dish without a photo instead of an empty square (see dropPhoto).
 async function photo(request) {
   if (request.url.includes('-large')) quietUntil = Date.now() + QUIET;
   const photos = await caches.open(PHOTOS);
   const saved = await photos.match(request, { ignoreVary: true });
   if (saved) return saved;
-  const response = await fetch(request).catch(() => Response.error()); // offline, not saved
+  if (self.navigator.onLine === false) return Response.error();
+  const network = fetch(request);
+  const slow = new Promise((resolve) => setTimeout(resolve, NETWORK_WAIT, null));
+  const response = (await Promise.race([network.catch(() => null), slow])) || Response.error();
   if (response.ok) photos.put(request, response.clone()).catch(() => {});
   return response;
 }

@@ -885,19 +885,23 @@
     const link = e.target.closest('[data-day-link]');
     if (!link || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return; // a new tab
     e.preventDefault();
+    pickDay(link);
+  });
+
+  function pickDay(link) {
     if (link.classList.contains('unsaved')) return;
     if (link.getAttribute('aria-current') === 'page') {
-      showPicker(false);
+      if (pickerOpen()) showPicker(false);
       return;
     }
     reachable(link).then((ok) => {
       if (ok) openDay(link);
       else offerDay(link, false);
     });
-  });
+  }
 
   function openDay(link) {
-    const closed = showPicker(false);
+    const closed = pickerOpen() ? showPicker(false) : Promise.resolve();
     // The button names the picked day at once, in both languages like the server's both()
     // (lang.go). Should the day not come, the button and the calendar go back.
     const whenDay = document.getElementById('when-day');
@@ -921,8 +925,9 @@
   // Another day replaces the menus on this page rather than loading a new one, so the picker
   // closes smoothly and nothing else on the page moves. The day's page is fetched (through
   // sw.js, so a saved day comes at once, also offline) while the picker closes, and swapped in
-  // once both are done: the menus fade out, and the new day's rise into place. The placeholder
-  // cards show only if the day takes long enough to notice. The address changes too, so the
+  // once both are done: the menus fade out, and the new day's fade in. If the new day
+  // isn't there yet when the old menus have faded, the placeholder cards show in their place,
+  // so the screen is never empty. The address changes too, so the
   // back button and shared links work as before.
   //
   // If the day doesn't come within SWITCH_WAIT (iPhones in flight mode keep a request waiting
@@ -930,7 +935,7 @@
   // (after a deploy) is opened the usual way instead.
 
   const SWITCH_WAIT = 8000;
-  const SLOW_SWITCH = 400;
+  const FADE_OUT = 200; // the old menus fading; then the placeholders show, if still waiting
   let switching = null; // the switch under way, aborted by the next
   const versionOf = (doc) => new URL(doc.querySelector('script[src*="/static/app.js"]')?.src || '/', location.href).searchParams.get('v');
 
@@ -939,11 +944,11 @@
     const controller = new AbortController();
     switching = controller;
     const giveUp = setTimeout(() => controller.abort(), SWITCH_WAIT);
-    const fade = grid.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 200, fill: 'forwards' });
+    const fade = grid.animate([{ opacity: 1 }, { opacity: 0 }], { duration: FADE_OUT, fill: 'forwards' });
     const slow = setTimeout(() => {
       root.classList.add('loading', 'waiting');
       window.scrollTo(0, 0);
-    }, SLOW_SWITCH);
+    }, FADE_OUT);
     let html = '';
     let url = href;
     try {
@@ -977,13 +982,17 @@
     }
     const address = new URL(url);
     if (push) history.pushState(null, '', address.pathname + address.search);
+    // The menus are shown again before the new day goes in: hidden, its cards would measure 0px
+    // and all land in the first column (see placeCards). Nothing is drawn in between.
+    root.classList.remove('loading', 'waiting');
     showDay(doc);
     fade.cancel();
-    root.classList.remove('loading', 'waiting');
-    if (!reduceMotion.matches) {
-      grid.animate([{ opacity: 0, transform: 'translateY(10px)' }, { opacity: 1, transform: 'none' }],
-        { duration: 400, easing: 'cubic-bezier(0.2, 0, 0, 1)' });
-    }
+    fadeInMenus();
+  }
+
+  // The menus fade in where the placeholders were, without moving, so nothing jumps.
+  function fadeInMenus() {
+    if (!reduceMotion.matches) grid.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 250, easing: 'ease-out' });
   }
 
   // showDay puts the day of doc, a page from the server or sw.js, in place of the one shown.
@@ -1020,8 +1029,23 @@
     lastLayout = '';
     placeCards();
     markCalendar();
+    showOtherDay();
     if (!checkSaved()) saveDays();
   }
+
+  // Another day than today, while today has menus: "Back to today" shows (see .today-dock in
+  // app.css). Checked again for each day and each minute, as today changes at midnight.
+  const backToday = document.getElementById('back-today');
+  const todayLink = () => dayLinks.find((link) => dayOf(link) === zurichDate());
+  function showOtherDay() {
+    const other = body.dataset.date !== zurichDate() && todayLink() !== undefined;
+    root.toggleAttribute('data-other-day', other);
+    backToday.tabIndex = other ? 0 : -1;
+  }
+  backToday.addEventListener('click', () => {
+    const link = todayLink();
+    if (link) pickDay(link);
+  });
 
   // Back and forward go through the days switched to, the same way.
   history.scrollRestoration = 'manual';
@@ -1043,11 +1067,13 @@
   let shift = 0; // how far the bar is pushed up, from 0 to its height
 
   // Moves the bar, and tells what sticks under it how much of the window's top it still
-  // covers (--bar-offset, see app.css).
+  // covers (--bar-offset, see app.css). Whole pixels, so its edge and what sticks under it
+  // meet without a gap.
   function setShift(px) {
-    shift = px;
-    topbar.style.transform = px > 0 ? `translateY(${-px}px)` : '';
-    root.style.setProperty('--bar-offset', `${topbar.offsetHeight - px}px`);
+    shift = px; // exact, so slow scrolling adds up
+    const drawn = Math.round(px);
+    topbar.style.transform = drawn > 0 ? `translateY(${-drawn}px)` : '';
+    root.style.setProperty('--bar-offset', `${topbar.offsetHeight - drawn}px`);
   }
 
   window.addEventListener('scroll', () => {
@@ -1157,12 +1183,25 @@
     closingSheets.delete(sheet);
   }
 
-  // A sheet's close button and Escape close it with the same animation.
+  // A sheet's close button, Escape and a tap outside it (on the dimmed page, which the browser
+  // reports as a tap on the sheet itself) close it with the same animation. The tap has to
+  // start outside too, so a drag from inside the sheet that ends outside doesn't close it.
   function closesSheet(sheet, button) {
     button.addEventListener('click', () => closeSheet(sheet));
     sheet.addEventListener('cancel', (e) => {
       e.preventDefault();
       closeSheet(sheet);
+    });
+    const outside = (e) => {
+      if (e.target !== sheet) return false;
+      const box = sheet.getBoundingClientRect();
+      return e.clientX < box.left || e.clientX > box.right || e.clientY < box.top || e.clientY > box.bottom;
+    };
+    let startedOutside = false;
+    sheet.addEventListener('pointerdown', (e) => { startedOutside = outside(e); });
+    sheet.addEventListener('click', (e) => {
+      if (startedOutside && outside(e)) closeSheet(sheet);
+      startedOutside = false;
     });
   }
 
@@ -1705,12 +1744,15 @@
   showAppSetting();
   showMealLabel();
   setUpMenus();
+  // If the placeholders showed while the page loaded (see boot.js), the menus fade in over them.
+  if (root.classList.contains('waiting')) fadeInMenus();
   root.classList.remove('loading');
   lastLayout = '';
   placeCards(); // again, now that the cards can be measured
   markCalendar();
+  showOtherDay();
   setShift(0);
-  setInterval(() => { refreshStatus(); markCalendar(); }, 60 * 1000);
+  setInterval(() => { refreshStatus(); markCalendar(); showOtherDay(); }, 60 * 1000);
   if (settings.near === true) locate();
   keepOffline();
 })();

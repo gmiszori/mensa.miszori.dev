@@ -168,9 +168,20 @@ html[data-search] .search-row { display: block; }
    showPicker in app.js). The shadow is the wrapper's, so it follows the growing outline. */
 .when-dock {
   position: fixed; right: calc(var(--gutter) + env(safe-area-inset-right, 0px));
-  bottom: calc(16px + env(safe-area-inset-bottom, 0px)); z-index: 6;
+  bottom: calc(16px + env(safe-area-inset-bottom, 0px)); z-index: 7;
 }
 .when-dock .when { filter: drop-shadow(0 4px 14px rgba(0, 0, 0, 0.16)); }
+/* Another day than today: "Back to today" floats in the bottom left corner, like the day
+   picker in the right one, and fades in and out (html[data-other-day], set by app.js). */
+.today-dock {
+  position: fixed; left: calc(var(--gutter) + env(safe-area-inset-left, 0px));
+  bottom: calc(16px + env(safe-area-inset-bottom, 0px)); z-index: 7;
+  filter: drop-shadow(0 4px 14px rgba(0, 0, 0, 0.16));
+  opacity: 0; visibility: hidden; transform: translateY(8px);
+  transition: opacity 0.3s ease, transform 0.3s cubic-bezier(0.2, 0, 0, 1), visibility 0.3s;
+}
+.today-dock .today-button { background: var(--sheet-bg); } /* the day picker's, see .when-dock */
+html[data-other-day] .today-dock { opacity: 1; visibility: visible; transform: none; }
 .when-dock .when-button { position: relative; z-index: 1; background: var(--sheet-bg); }
 .when-button.morphed { visibility: hidden; }
 .when-dock .when-panel { top: auto; bottom: 0; }
@@ -252,11 +263,13 @@ html[data-search] .search-row { display: block; }
 /* With every dish open (the "Expanded dishes" setting), a canteen's title stays at the top of
    its column while its dishes scroll by, until the next canteen takes its place. It sits under
    the top bar while that is shown (--bar-offset, set by app.js) and follows it as it moves. Its
-   frosted background reaches to the photos' edges, so no dish peeks out beside it. */
+   frosted background reaches to the photos' edges, so no dish peeks out beside it. It tucks 1px
+   under the bar (and is 1px taller for it), so no hairline shows between the two frosted areas
+   where Safari draws their edges. */
 html[data-open-all] .canteen { padding-top: 8px; }
 html[data-open-all] .canteen-head {
-  position: sticky; top: var(--bar-offset, 0px); z-index: 2;
-  margin: 0 calc(-1 * var(--bleed)); padding: 8px var(--bleed); background: var(--bg);
+  position: sticky; top: calc(var(--bar-offset, 0px) - 1px); z-index: 2;
+  margin: -1px calc(-1 * var(--bleed)) 0; padding: 9px var(--bleed) 8px; background: var(--bg);
 }
 @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   html[data-open-all] .canteen-head {
@@ -299,10 +312,14 @@ html[data-open-all] .canteen-head {
 .dish.after-label { border-top-color: transparent; }
 .dish details > summary { list-style: none; cursor: pointer; }
 .dish details > summary::-webkit-details-marker { display: none; }
-.dish-row { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; padding: 10px 0; }
+/* Every closed dish is at least as tall as one with a photo (56px and the padding), so rows
+   with and without photos line up evenly; an opened dish is as tall as it needs. */
+.dish-row { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; padding: 10px 0; min-height: 76px; align-content: start; }
+/* (Its small photo stays until the large one has taken its place.) */
+details[open] > .dish-row:not(.has-photo), details.expanded > .dish-row { min-height: 0; }
 /* The photo sits beside the text, outside the grid's rows: as a grid item it would stretch
-   the gaps between short lines. The row is at least as tall as the photo. */
-.dish-row.has-photo { grid-template-columns: 56px 1fr auto; position: relative; min-height: 76px; align-content: start; }
+   the gaps between short lines. */
+.dish-row.has-photo { grid-template-columns: 56px 1fr auto; position: relative; }
 .dish-name { grid-column: -3; }
 .price { grid-column: -2; }
 .thumb { position: absolute; top: 10px; left: 0; width: 56px; height: 56px; border-radius: var(--radius-sm); object-fit: cover; background: var(--pill-bg); }
@@ -368,6 +385,12 @@ details.expanded .dish-row.has-photo { grid-template-columns: 1fr auto; }
 [data-star][aria-pressed='true'] .star-off, [data-star]:not([aria-pressed='true']) .star-on { display: none; }
 
 .empty { color: var(--text-sub); padding: 24px 0; text-align: center; }
+/* Nothing matches the filters: an empty white plate, set with a fork and a knife, above the
+   note. Its outline keeps it visible on the light page. */
+.empty-plate { display: block; width: 80px; height: 56px; margin: 0 auto 10px; }
+.empty-plate .plate { fill: #fff; stroke: var(--text-sub); stroke-width: 1.5; }
+.empty-plate .rim { fill: none; stroke: var(--text-sub); stroke-width: 1; opacity: 0.35; }
+.empty-plate .cutlery { fill: none; stroke: var(--text-sub); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 /* ---------- Placeholder cards while app.js applies the settings (see boot.js) ---------- */
 /* The menus wait hidden (.loading) until they are sorted by the settings, or until the day
    picked arrives (see switchDay in app.js); the placeholders show only once that takes long
@@ -439,13 +462,12 @@ dialog.sheet::backdrop { background: rgba(0, 0, 0, 0.5); }
 /* The sheet takes the focus when it opens (see openSheet in app.js); it shows no ring for it. */
 dialog.sheet:focus { outline: none; }
 /* The sheet's top row: the title and the close button, as tall as the button and as far from
-   the top as from the side. It scrolls away with the sheet. Touch screens have no close
-   button, since a swipe down or a tap outside closes the sheet; the row keeps its height. */
+   the top as from the side. It scrolls away with the sheet. The close button shows on every
+   screen: on tablets the sheet sits in the middle, where a swipe down doesn't close it. */
 .sheet-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 36px; margin: 16px 0 12px; }
 .sheet-title { flex: 1; min-width: 0; font-size: 1.35rem; font-weight: 700; letter-spacing: -0.03em; line-height: 1.2; }
 .sheet-close { width: 36px; height: 36px; }
 .sheet-close svg { width: 18px; height: 18px; }
-@media (pointer: coarse) { .sheet-close { display: none; } }
 .sheet-back svg { width: 20px; height: 20px; }
 .sheet-back { margin-right: 4px; }
 /* Without "Use as an app", the first section starts as close to the top row. */
