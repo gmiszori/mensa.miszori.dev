@@ -143,6 +143,71 @@ func TestHealth(t *testing.T) {
 	}
 }
 
+// /api/days lists each offered day's hash, the same as on the day's page, and a day's hash
+// changes when its menus do, also when only a photo arrives (sources publish some photos only
+// on the day), while the other days' stay.
+func TestDayHashes(t *testing.T) {
+	zone, _ := time.LoadLocation("Europe/Zurich")
+	store, err := menu.Open(filepath.Join(t.TempDir(), "menus.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cat, err := catalog.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	canteen := cat.Canteens[0].ID
+	h := (&Server{Zone: zone, Store: store, Catalog: cat, Photos: http.NotFoundHandler(), Log: slog.Default()}).Handler()
+	get := func(target string) *httptest.ResponseRecorder {
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest("GET", target, nil))
+		return w
+	}
+	hashes := func() map[string]string {
+		w := get("/api/days")
+		if got := w.Header().Get("Cache-Control"); got != "no-store" {
+			t.Errorf("Cache-Control = %q, want no-store", got)
+		}
+		var out map[string]string
+		if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	now := time.Now().In(zone)
+	today, tomorrow := now.Format(time.DateOnly), now.AddDate(0, 0, 1).Format(time.DateOnly)
+	setMenus := func(photo string) {
+		dish := func(name string) menu.Day {
+			return menu.Day{Lunch: menu.Meal{Dishes: []menu.Dish{{Name: menu.Same(name), Photo: photo}}}}
+		}
+		store.Replace(canteen, today, tomorrow, map[string]menu.Day{today: dish("Soup"), tomorrow: dish("Pasta")})
+	}
+
+	setMenus("")
+	before := hashes()
+	if len(before) != 2 || before[today] == "" || before[tomorrow] == "" || before[today] == before[tomorrow] {
+		t.Fatalf("hashes = %v, want two different ones for %s and %s", before, today, tomorrow)
+	}
+	for day, hash := range before {
+		if page := get("/?day=" + day).Body.String(); !strings.Contains(page, `data-hash="`+hash+`"`) {
+			t.Errorf("the page of %s doesn't have data-hash=%q", day, hash)
+		}
+	}
+	if again := hashes(); again[today] != before[today] {
+		t.Errorf("the hash changed without a change to the menus: %s, then %s", before[today], again[today])
+	}
+
+	// A photo arrives for today's dish only.
+	store.Replace(canteen, today, today, map[string]menu.Day{today: {Lunch: menu.Meal{Dishes: []menu.Dish{{Name: menu.Same("Soup"), Photo: "https://example.com/soup.jpg"}}}}})
+	after := hashes()
+	if after[today] == before[today] {
+		t.Error("today's hash stayed the same when its dish got a photo")
+	}
+	if after[tomorrow] != before[tomorrow] {
+		t.Error("tomorrow's hash changed, though its menus didn't")
+	}
+}
+
 // A link with a day that can't be read shows another day, and says so.
 func TestUnreadableDay(t *testing.T) {
 	zone, _ := time.LoadLocation("Europe/Zurich")

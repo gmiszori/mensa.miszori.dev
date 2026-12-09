@@ -8,17 +8,20 @@
 // Each step goes from the closest day to the latest. Whenever the visitor opens a dish, saving
 // pauses for a moment, so its photo has the connection to itself and the dish opens smoothly.
 // Phones stop service workers soon after the browser goes to the background, so the important
-// parts come first; whatever was missed is fetched on the next visit. Pages are fetched again
-// at most once an hour; photos never change, so only new ones are fetched.
+// parts come first; whatever was missed is fetched on the next visit. A page is fetched again
+// only when its menus changed (see latestHashes); photos never change, so only new ones are
+// fetched.
 //
 // Pages live in one cache, photos in another. A photo is kept as long as a saved page shows it,
 // so a day's photos go once the day has passed or the site no longer offers it.
 //
-// A saved page opens at once, without waiting for the network. app.js then asks this worker to
-// fetch the page again (refreshPage); until that succeeds, it treats the visitor as offline, and if
-// the menus changed, it reloads (from the copy just saved). Days that
-// weren't saved come from the network. Photos and static files come from the saved copy first,
-// since they never change.
+// Opening the site, a saved page opens at once, without waiting for the network. app.js then
+// asks this worker whether it is current (refreshPage); until the server answers, it treats the
+// visitor as offline, and if the menus changed, it shows the new ones. Switching to another
+// saved day, this worker asks the server first (checkedPage), which is quick, as the server
+// lists a short hash of every day's page in one small answer. Days that weren't saved come
+// from the network. Photos and static files come from the saved copy first, since they never
+// change.
 'use strict';
 
 const HOUR = 60 * 60 * 1000;
@@ -50,6 +53,46 @@ self.addEventListener('activate', (e) => e.waitUntil((async () => {
   }
 })()));
 
+// ---------- checking ----------
+//
+// The server gives each day's page a short hash (data-hash on <body>) that changes whenever
+// what the page shows does: a dish, a photo that arrives later, the days in the picker, or the
+// site itself after a deploy. /api/days lists the current hash of every day, a few hundred
+// bytes, so one small request tells which saved pages are current. Each saved page keeps its
+// hash in the x-hash header. Switching days and saving use an answer for FRESH, so switching
+// back and forth doesn't ask again each time; the check of the page opened (refreshPage) always
+// asks, as its answer also tells app.js whether the server can be reached.
+
+const FRESH = 60 * 1000;
+let hashes = null; // { at, days: { day: hash } }, the server's last answer
+let asking = null; // the request under way, shared by all who wait for it
+const hashOf = (html) => html.match(/<body[^>]*?\sdata-hash="([0-9a-f]+)"/)?.[1];
+
+// latestHashes is the server's hash of each day it offers, or null when it doesn't answer
+// (within NETWORK_WAIT) or the device says it is offline. With fresh, an answer from before
+// this call won't do.
+function latestHashes(fresh = false) {
+  if (self.navigator.onLine === false) return Promise.resolve(null);
+  if (!fresh && hashes && Date.now() - hashes.at < FRESH) return Promise.resolve(hashes.days);
+  asking ||= fetch('/api/days', { cache: 'no-store', signal: AbortSignal.timeout(NETWORK_WAIT) })
+    .then((response) => (response.ok ? response.json() : null))
+    .then((days) => {
+      if (!days || typeof days !== 'object') return null;
+      hashes = { at: Date.now(), days };
+      return days;
+    })
+    .catch(() => null)
+    .finally(() => { asking = null; });
+  return asking;
+}
+
+// fetchPage fetches a day's page from the server. With the hash the page should have, that
+// hash is added to the address, so Cloudflare, which may keep a page for a minute, can't
+// answer with a copy from before the change (the server ignores it).
+function fetchPage(day, hash) {
+  return fetch(hash ? `${pageURL(day)}&h=${hash}` : pageURL(day), { cache: 'no-store' });
+}
+
 // ---------- saving ----------
 
 const isDay = (d) => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d);
@@ -78,7 +121,8 @@ self.addEventListener('message', (e) => {
 // was just checked against it.
 async function save(days, version) {
   const pages = await caches.open(PAGES);
-  for (const day of days) await savePage(pages, day);
+  const latest = await latestHashes();
+  for (const day of days) await savePage(pages, day, false, latest);
   // After a deploy, pages saved within the hour still use the old CSS and JavaScript (and
   // behave like the old version offline): fetch them again, so all match the current one.
   const versions = await pageVersions();
@@ -94,13 +138,16 @@ async function save(days, version) {
   await inParallel(missing.filter((url) => url.includes('-large')), 1, (url) => savePhoto(photos, url));
 }
 
-// savePage saves one day's page, and with it the static files, unless it was saved within the
-// last hour (or force is set). Pages saved without the security headers (by the first versions)
-// are saved again.
-async function savePage(pages, day, force = false) {
+// savePage saves one day's page, and with it the static files, unless the saved copy is
+// current (or force is set): its hash is the one in latest, the server's hashes. Without
+// those (the server didn't answer), a copy saved within the last hour counts as current.
+// Pages saved without the security headers (by the first versions) are saved again.
+async function savePage(pages, day, force = false, latest = null) {
   const saved = await pages.match(pageURL(day));
-  if (!force && saved && Date.now() - Number(saved.headers.get('x-saved')) < HOUR && saved.headers.has('Content-Security-Policy')) return;
-  const response = await fetch(pageURL(day), { cache: 'no-store' });
+  if (!force && saved && saved.headers.has('Content-Security-Policy')) {
+    if (latest?.[day] ? saved.headers.get('x-hash') === latest[day] : Date.now() - Number(saved.headers.get('x-saved')) < HOUR) return;
+  }
+  const response = await fetchPage(day, latest?.[day]);
   // A redirect means the day has passed.
   if (!response.ok || response.redirected) return;
   await storePage(pages, day, response);
@@ -116,27 +163,29 @@ async function storePage(pages, day, response, saved = Date.now()) {
   if (!(await saveStatic(html))) return undefined;
   const headers = pageHeaders(response.headers);
   headers.set('x-saved', String(saved));
+  if (hashOf(html)) headers.set('x-hash', hashOf(html));
   await pages.put(pageURL(day), new Response(html, { headers }));
   return html;
 }
 
-// refreshPage fetches a day's page again for app.js, which is showing the saved copy, and saves
-// it. It answers {online: false} when the server can't be reached, else whether the menus (or
-// the days, or the version of the CSS and JavaScript) differ from the copy shown, and when the
-// new copy was saved.
+// refreshPage checks a day's page for app.js, which is showing the saved copy. When the
+// server's hash is the saved copy's, it is current; otherwise the page is fetched again and
+// saved. It answers {online: false} when the server can't be reached, else whether the menus
+// (or the days, or the version of the CSS and JavaScript) differ from the copy shown.
 async function refreshPage(day) {
   try {
     const pages = await caches.open(PAGES);
     const shown = await pages.match(pageURL(day));
-    const response = await fetch(pageURL(day), { cache: 'no-store' });
+    const latest = await latestHashes(true);
+    if (shown && latest?.[day] && shown.headers.get('x-hash') === latest[day]) return { online: true, changed: false };
+    const response = await fetchPage(day, latest?.[day]);
     if (response.status >= 500) return { online: false };
     // A redirect means the day has passed while the page was open: reloading takes care of it.
-    if (!response.ok || response.redirected) return { online: true, changed: true };
-    const saved = Date.now();
-    const html = await storePage(pages, day, response, saved);
+    if (!response.ok || response.redirected) return { online: true, changed: true, reload: true };
+    const html = await storePage(pages, day, response);
     if (!html) return { online: true, changed: false }; // not saved: the copy shown stays
     saving = saving.then(pruneStatic).catch(() => {});
-    return { online: true, changed: !shown || content(await shown.text()) !== content(html), saved };
+    return { online: true, changed: !shown || content(await shown.text()) !== content(html) };
   } catch {
     return { online: false };
   }
@@ -282,8 +331,9 @@ async function photo(request) {
   return response;
 }
 
-// page answers with the saved copy of the day when there is one, at once (app.js then checks
-// it is current, see refreshPage). Without the day in the address, that is the first saved day,
+// page answers with the saved copy of the day when there is one: opening the site at once
+// (app.js then checks it is current, see refreshPage), switching days in place once checked
+// (see checkedPage). Without the day in the address, that is the first saved day,
 // the one the server would show too. Other days come from the network, falling back to the first
 // saved day when that fails or takes too long: a server error (during a deploy, say) counts as
 // failing, and so does no answer within NETWORK_WAIT, since in flight mode iPhones don't fail the
@@ -295,8 +345,9 @@ async function page(e, url) {
   if (await removePages([])) e.waitUntil(prunePhotos()); // after answering, so the page isn't slowed down
   const days = await savedDays();
   const day = url.searchParams.get('day') || days[0];
-  if (days.includes(day)) return savedPage(day);
-  const network = self.navigator.onLine === false ? Promise.reject(new Error('offline')) : fetch(e.request);
+  const offline = self.navigator.onLine === false || e.request.headers.get('X-Mensaplan-Offline') === '1';
+  if (days.includes(day)) return e.request.headers.get('X-Mensaplan-Page') === '1' && !offline ? checkedPage(e, day) : savedPage(day);
+  const network = offline ? Promise.reject(new Error('offline')) : fetch(e.request);
   const slow = new Promise((resolve) => setTimeout(resolve, NETWORK_WAIT, 'slow'));
   const first = await Promise.race([network.catch(() => null), slow]);
   if (first instanceof Response && first.status < 500) return first;
@@ -309,12 +360,51 @@ async function page(e, url) {
   return network.catch(() => Response.error());
 }
 
-// savedPage is the saved page of a day, marked with data-saved, the time it was saved, so app.js
-// knows to check it is current, and data-saved-days, the days it can offer until then.
-async function savedPage(day) {
+// checkedPage answers app.js switching to a saved day. It asks the server for the hashes first
+// (an answer from the last minute will do), waiting at most CHECK_WAIT, mostly while the old
+// menus fade out anyway:
+//   - the saved copy is current: it, as a page that needs no further check;
+//   - it isn't: the new page from the server, saved too (app.js shows the placeholders while
+//     it comes, as for a day that wasn't saved);
+//   - no answer in time, or the new page doesn't come: the saved copy, for app.js to check
+//     as when the site opens (see refreshPage).
+// When app.js says the device is offline (X-Mensaplan-Offline), the saved copy comes at once:
+// this worker's navigator.onLine doesn't always agree with the page's.
+const CHECK_WAIT = 300;
+
+async function checkedPage(e, day) {
+  const pages = await caches.open(PAGES);
+  const saved = await pages.match(pageURL(day));
+  const latest = await Promise.race([latestHashes(), new Promise((resolve) => setTimeout(resolve, CHECK_WAIT, null))]);
+  const want = latest?.[day];
+  if (!want) return savedPage(day);
+  if (saved.headers.get('x-hash') === want) return savedPage(day, true);
+  try {
+    const response = await fetchPage(day, want);
+    if (!response.ok || response.redirected) return savedPage(day);
+    const headers = pageHeaders(response.headers);
+    const html = await response.text();
+    // Saved like any page, right away rather than after the photos being saved, but not
+    // waited for: its static files might take a moment.
+    e.waitUntil(storePage(pages, day, new Response(html, { headers })).then(() => {
+      saving = saving.then(pruneStatic).catch(() => {});
+    }, () => {}));
+    return new Response(html, { headers });
+  } catch {
+    return savedPage(day);
+  }
+}
+
+// savedPage is the saved page of a day. Unless the server just confirmed it is current, it is
+// marked with data-saved, the time it was saved, so app.js knows to check it, and
+// data-saved-days, the days it can offer until then.
+async function savedPage(day, current = false) {
   const saved = await (await caches.open(PAGES)).match(pageURL(day));
-  const days = (await savedDays()).join(' ');
-  const html = (await saved.text()).replace('<body ', `<body data-saved="${Number(saved.headers.get('x-saved'))}" data-saved-days="${days}" `);
+  let html = await saved.text();
+  if (!current) {
+    const days = (await savedDays()).join(' ');
+    html = html.replace('<body ', `<body data-saved="${Number(saved.headers.get('x-saved'))}" data-saved-days="${days}" `);
+  }
   return new Response(html, { headers: pageHeaders(saved.headers) });
 }
 

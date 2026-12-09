@@ -907,7 +907,7 @@
   }
 
   function openDay(link) {
-    const closed = pickerOpen() ? showPicker(false) : Promise.resolve();
+    if (pickerOpen()) showPicker(false);
     // The button names the picked day at once, in both languages like the server's both()
     // (lang.go). Should the day not come, the button and the calendar go back.
     const whenDay = document.getElementById('when-day');
@@ -918,7 +918,7 @@
       Object.assign(document.createElement('span'), { lang, textContent: text }))));
     current?.removeAttribute('aria-current');
     link.setAttribute('aria-current', 'page');
-    switchDay(link.href, true, closed, () => {
+    switchDay(link.href, true, () => {
       whenDay.replaceChildren(...label);
       link.removeAttribute('aria-current');
       current?.setAttribute('aria-current', 'page');
@@ -929,36 +929,54 @@
   // ---------- switching days in place ----------
   //
   // Another day replaces the menus on this page rather than loading a new one, so the picker
-  // closes smoothly and nothing else on the page moves. The day's page is fetched (through
-  // sw.js, so a saved day comes at once, also offline) while the picker closes, and swapped in
-  // once both are done: the menus fade out, and the new day's fade in. If the new day
-  // isn't there yet when the old menus have faded, the placeholder cards show in their place,
-  // so the screen is never empty. The address changes too, so the
-  // back button and shared links work as before.
+  // closes smoothly and nothing else on the page moves. The day's page is fetched through
+  // sw.js: a saved day comes as soon as the server confirms it is current, mostly within the
+  // fade-out (see checkedPage in sw.js), and offline at once. Meanwhile the old menus fade
+  // out, and the photos the new day will likely show first start loading (preloadPhotos). As
+  // soon as the old menus have faded and the new ones are ready, with their first photos, they
+  // fade in, also while the picker is still closing. Only if that takes SKELETON_AFTER longer
+  // (new menus coming from the server, a slow connection) do the placeholder cards show in
+  // their place, so the screen is never empty for long. The address changes too, so the back
+  // button and shared links work as before.
   //
   // If the day doesn't come within SWITCH_WAIT (iPhones in flight mode keep a request waiting
   // instead of failing it), the menus shown stay. A page built for other CSS and JavaScript
   // (after a deploy) is opened the usual way instead.
 
   const SWITCH_WAIT = 8000;
-  const FADE_OUT = 200; // the old menus fading; then the placeholders show, if still waiting
+  const FADE_OUT = 200; // the old menus fading
+  const SKELETON_AFTER = 150; // then nothing until the placeholders show, if still waiting
   let switching = null; // the switch under way, aborted by the next
+  let fading = null; // the old menus' fade-out, which holds them invisible until the new fade in
   const versionOf = (doc) => new URL(doc.querySelector('script[src*="/static/app.js"]')?.src || '/', location.href).searchParams.get('v');
 
-  async function switchDay(href, push, closed = Promise.resolve(), failed = () => {}) {
+  async function switchDay(href, push, failed = () => {}) {
     switching?.abort();
     const controller = new AbortController();
     switching = controller;
+    const current = () => switching === controller;
     const giveUp = setTimeout(() => controller.abort(), SWITCH_WAIT);
-    const fade = grid.animate([{ opacity: 1 }, { opacity: 0 }], { duration: FADE_OUT, fill: 'forwards' });
+    // From where the menus are now: a switch just before may have left them half faded.
+    const from = getComputedStyle(grid).opacity;
+    fading?.cancel();
+    const fade = grid.animate([{ opacity: from }, { opacity: 0 }], { duration: FADE_OUT, fill: 'forwards' });
+    fading = fade;
+    const faded = new Promise((resolve) => setTimeout(resolve, FADE_OUT));
     const slow = setTimeout(() => {
       root.classList.add('loading', 'waiting');
       window.scrollTo(0, 0);
-    }, FADE_OUT);
+    }, FADE_OUT + SKELETON_AFTER);
+    // A newer switch, or giving up, stops this one's timers.
+    controller.signal.addEventListener('abort', () => {
+      clearTimeout(giveUp);
+      clearTimeout(slow);
+    });
     let html = '';
     let url = href;
     try {
-      const response = await fetch(href, { headers: { 'X-Mensaplan-Page': '1' }, signal: controller.signal });
+      // Offline, sw.js answers with the saved copy without asking the server (see checkedPage).
+      const headers = { 'X-Mensaplan-Page': '1', ...(navigator.onLine === false && { 'X-Mensaplan-Offline': '1' }) };
+      const response = await fetch(href, { headers, signal: controller.signal });
       if (!response.ok) throw new Error(`status ${response.status}`);
       // Offline, sw.js answers a day it hasn't saved with the first saved one instead; here
       // that counts as the day not coming, so the menus shown stay.
@@ -966,48 +984,78 @@
       if (response.redirected && asked && new URL(response.url).searchParams.get('day') !== asked) throw new Error('not saved');
       url = response.url;
       html = await response.text();
-      await closed;
     } catch {
-      if (switching !== controller) return; // a newer switch took over
+      if (!current()) return; // a newer switch took over
       switching = null;
       clearTimeout(giveUp);
       clearTimeout(slow);
       fade.cancel();
+      fading = null;
       root.classList.remove('loading', 'waiting');
       failed();
       return;
     }
     clearTimeout(giveUp);
-    clearTimeout(slow);
-    if (switching !== controller) return;
-    switching = null;
+    if (!current()) return;
     const doc = new DOMParser().parseFromString(html, 'text/html');
     if (versionOf(doc) !== versionOf(document)) {
+      clearTimeout(slow);
       location.assign(url);
       return;
     }
-    const address = new URL(url);
-    if (push) history.pushState(null, '', address.pathname + address.search);
-    // The menus are shown again before the new day goes in: hidden, its cards would measure 0px
-    // and all land in the first column (see placeCards). Nothing is drawn in between. Then the
-    // placeholders stay until the photos on the first screen are there.
+    preloadPhotos(doc);
+    await faded;
+    if (!current()) return;
+    if (push) {
+      const address = new URL(url);
+      history.pushState(null, '', address.pathname + address.search);
+    }
+    // The new day goes in while the menus are invisible: faded out, or behind the
+    // placeholders. Those are taken away for that moment, as hidden, the cards would measure
+    // 0px and all land in the first column (see placeCards); nothing is drawn in between.
+    const waiting = root.matches('.loading.waiting'); // boot.js may have left "waiting" alone
     root.classList.remove('loading', 'waiting');
     showDay(doc);
-    fade.cancel();
     const photos = firstPhotos();
+    if (waiting) root.classList.add('loading', 'waiting');
     if (photos.length) {
-      root.classList.add('loading', 'waiting');
       await photosSettled(photos);
-      if (switching) return; // a newer switch took over
-      root.classList.remove('loading', 'waiting');
-      placeCards(); // if anything changed while hidden
+      if (!current()) return;
     }
+    switching = null;
+    clearTimeout(slow);
+    root.classList.remove('loading', 'waiting');
+    placeCards(); // if anything changed while hidden
+    fade.cancel();
+    fading = null;
     fadeInMenus();
   }
 
   // The menus fade in where the placeholders were, without moving, so nothing jumps.
   function fadeInMenus() {
     if (!reduceMotion.matches) grid.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 250, easing: 'ease-out' });
+  }
+
+  // preloadPhotos starts loading the photos a new day will likely show first, while the old
+  // menus fade out: those of the canteens at the top now (most days have the same canteens),
+  // the first few of the meal shown. Which ones really are on the first screen is known once
+  // the day is shown (firstPhotos), and by then most of them are there.
+  const PRELOAD_CANTEENS = 2; // per column
+  const PRELOAD_PHOTOS = 6; // per canteen
+  let preloaded = []; // kept, so they aren't thrown away before the day shows
+  function preloadPhotos(doc) {
+    const ranked = rankCards().filter((card) => !card.hidden).map((card) => card.dataset.id);
+    const rank = (card) => (ranked.includes(card.dataset.id) ? ranked.indexOf(card.dataset.id) : ranked.length);
+    preloaded = [...doc.querySelectorAll('#canteens > .canteen')]
+      .sort((a, b) => rank(a) - rank(b) || a.dataset.order - b.dataset.order)
+      .slice(0, columnCount() * PRELOAD_CANTEENS)
+      .flatMap((card) => [...card.querySelectorAll(`.dishes[data-meal="${state.meal}"] .thumb`)].slice(0, PRELOAD_PHOTOS))
+      .map((thumb) => {
+        const img = new Image();
+        img.src = thumb.getAttribute('src');
+        img.decode().catch(() => { /* failed: dropped once shown, see dropPhoto */ });
+        return img;
+      });
   }
 
   // The menus are shown only once the photos on the first screen (and a little below) have
@@ -1046,7 +1094,7 @@
     grid.replaceChildren(...doc.getElementById('canteens').children);
     const days = document.querySelector('.day-list');
     const newDays = doc.querySelector('.day-list');
-    if (days && newDays) days.replaceWith(newDays);
+    if (days && newDays) replaceAnimated(days, newDays);
     document.getElementById('when-day').replaceWith(doc.getElementById('when-day'));
     document.querySelector('.footer-inner > span').replaceWith(doc.querySelector('.footer-inner > span'));
 
@@ -1066,6 +1114,21 @@
     markCalendar();
     showOtherDay();
     if (!checkSaved()) saveDays();
+  }
+
+  // replaceAnimated puts to in from's place, going on with from's running animations: the days
+  // in the picker, still closing, fade out with the rest instead of showing at once.
+  // Its animations are looked up among the picker's own (morph), which is quicker than asking
+  // the element.
+  function replaceAnimated(from, to) {
+    const running = morph.filter((animation) => animation.effect?.target === from && animation.playState === 'running');
+    from.replaceWith(to);
+    for (const animation of running) {
+      const copy = to.animate(animation.effect.getKeyframes(), animation.effect.getTiming());
+      copy.currentTime = animation.currentTime;
+      const i = morph.indexOf(animation);
+      if (i >= 0) morph[i] = copy; // cancelled with the others by the next showPicker
+    }
   }
 
   // Another day than today, while today has menus: "Back to today" shows (see .today-dock in
@@ -1549,22 +1612,22 @@
 
   // ---------- saved pages and offline ----------
   //
-  // While online, sw.js is told every day the picker offers and saves them (at most once an
-  // hour). It then shows a saved page at once, marked with data-saved (the time it was saved)
-  // and data-saved-days. Until the server answers, the visitor counts as offline: the picker
-  // offers only the saved days, so no tap leads to a day that can't be shown. The notice saying
-  // so waits OFFLINE_AFTER, so it doesn't flash when the answer comes quickly, unless the device
-  // says it is offline or the request fails. checkSaved asks sw.js to fetch the page again; once
-  // it has:
+  // While online, sw.js is told every day the picker offers and saves them (again only when
+  // their menus changed). Opening the site, it shows a saved page at once, marked with
+  // data-saved (the time it was saved) and data-saved-days. Until the server answers, the
+  // visitor counts as offline: the picker offers only the saved days, so no tap leads to a day
+  // that can't be shown. The notice saying so waits OFFLINE_AFTER, so it doesn't flash when the
+  // answer comes quickly, unless the device says it is offline or the request fails.
+  // checkSaved asks sw.js whether the page is current (see refreshPage in sw.js); once the
+  // server answered:
   //   - the notice goes (if shown) and every day is back,
-  //   - if the menus changed: reload, which shows the copy just saved, unless the visitor already
-  //     started using the page; then a notice offers it instead, so nothing jumps while reading.
-  // Without an answer it asks again as soon as the device is back online.
+  //   - if the menus changed: the new ones replace them in place, the way another day would
+  //     (sw.js saved them meanwhile), unless the visitor already started using the page; then
+  //     a notice offers them instead, so nothing jumps while reading.
+  // Without an answer it asks again as soon as the device is back online. A saved day switched
+  // to in place is checked by sw.js before it comes (see checkedPage), so it isn't marked.
 
   const OFFLINE_AFTER = 1000;
-  // When the check finds new menus, it notes the time the new copy was saved here (in this tab
-  // only), so the page that shows that copy next doesn't check it again.
-  const CHECKED = 'mp-checked';
   const dayOf = (link) => new URL(link.href).searchParams.get('day');
   let dayLinks = [...document.querySelectorAll('[data-day-link]')];
   const offlineNotice = document.getElementById('offline');
@@ -1573,12 +1636,6 @@
     const saved = Number(body.dataset.saved);
     if (!saved) return false;
     showSavedDayNotice();
-    try {
-      if (sessionStorage.getItem(CHECKED) === String(saved)) {
-        sessionStorage.removeItem(CHECKED);
-        return false;
-      }
-    } catch { /* storage unavailable: check again */ }
     showSavedDays();
     const showSoon = setTimeout(() => showOffline(saved), OFFLINE_AFTER);
     if (navigator.onLine === false) showOffline(saved);
@@ -1597,9 +1654,9 @@
         saveDays();
         return;
       }
-      try { sessionStorage.setItem(CHECKED, String(answer.saved)); } catch { /* checked again after the reload */ }
-      if (!inUse) location.reload();
-      else document.getElementById('new-menus').hidden = false;
+      if (inUse) document.getElementById('new-menus').hidden = false;
+      else if (answer.reload) location.reload(); // the day has passed
+      else switchDay(location.href, false);
     });
     ask().then(() => { if (!answered) showOffline(saved); }); // the request failed
     window.addEventListener('online', ask);
@@ -1785,6 +1842,7 @@
   // The menus show once the photos on the first screen are there, fading in over the
   // placeholders if those showed (see boot.js). Nothing is drawn while this is checked.
   const shown = () => {
+    if (switching) return; // new menus came meanwhile (see checkSaved), shown by switchDay
     if (root.classList.contains('waiting')) fadeInMenus();
     root.classList.remove('loading');
     placeCards(); // if anything changed while hidden

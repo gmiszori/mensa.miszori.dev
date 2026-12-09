@@ -129,7 +129,9 @@ Browser ─► proxy ─► Caddy (HTTPS) ─► Mensaplan Zürich ◄───�
 | `docs/` | The demo GIF, and `og-image.html`, the source of the image shown when a link to the site is shared. |
 
 Routes: `/` is the page (`?day=YYYY-MM-DD&meal=lunch|dinner`).
-`/photos/<key>.jpg` and `/photos/<key>-large.jpg` serve photos. `/healthz` answers while the
+`/photos/<key>.jpg` and `/photos/<key>-large.jpg` serve photos. `/api/days` lists a short hash
+of each offered day's page, which changes whenever its menus (or photos) do; the offline copies
+use it to see with one small request which saved days are current. `/healthz` answers while the
 server runs (Docker's health check uses it), shows the running version and lists sources that haven't refreshed for 6 hours
 as `stale`. It also lists FOOD2050 menu pages that have loaded without any dishes in three
 refreshes in a row as `empty` (`canteen/meal`, e.g. `uzh-obere-mensa/lunch`): such a menu has

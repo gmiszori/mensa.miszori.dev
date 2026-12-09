@@ -10,14 +10,17 @@ import (
 	"fmt"
 	"html"
 	"html/template"
+	"io"
 	"io/fs"
 	"log/slog"
 	"math"
 	"net/http"
 	"net/url"
+	"os"
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 	"unicode"
 
@@ -71,6 +74,7 @@ func (s *Server) Handler() http.Handler {
 	})
 	mux.Handle("GET /photos/{file}", s.Photos)
 	mux.HandleFunc("GET /healthz", s.health)
+	mux.HandleFunc("GET /api/days", s.dayHashes)
 	return securityHeaders(mux)
 }
 
@@ -141,6 +145,7 @@ type pageData struct {
 	SiteURL string                                      // e.g. "https://mensa.miszori.dev", for link previews
 
 	Date      string // the day shown, YYYY-MM-DD
+	Hash      string // changes whenever what the page shows changes; see pageHash
 	IsToday   bool
 	Notice    template.HTML // e.g. "No menus for Saturday 24 October. Showing Monday 26 October."
 	Calendar  calendar      // the day picker's weeks; no weeks when there are no menus
@@ -216,17 +221,7 @@ type dishView struct {
 // lang only picks the language of attributes and meta tags; every visible text is in both.
 func (s *Server) buildPage(lang, requested, meal string, now time.Time) pageData {
 	today := now.Format(time.DateOnly)
-
-	// Days that have menus, from today on.
-	var dates []string
-	for _, d := range s.Store.Dates() {
-		if d >= today {
-			dates = append(dates, d)
-		}
-	}
-	if len(dates) > 10 {
-		dates = dates[:10]
-	}
+	dates := s.offered(today)
 
 	// Which day: the requested one, else today, else the next day with menus.
 	date := today
@@ -310,7 +305,66 @@ func (s *Server) buildPage(lang, requested, meal string, now time.Time) pageData
 
 	js, _ := json.Marshal(texts)
 	p.JSTexts = string(js)
+	p.Hash = pageHash(p)
 	return p
+}
+
+// offered lists the days the picker offers: those with menus from today on, at most ten.
+func (s *Server) offered(today string) []string {
+	var dates []string
+	for _, d := range s.Store.Dates() {
+		if d >= today {
+			dates = append(dates, d)
+		}
+	}
+	if len(dates) > 10 {
+		dates = dates[:10]
+	}
+	return dates
+}
+
+// pageHash is a short hash of what a day's page shows that can change: its menus (a photo
+// that arrives later included), the notice, the days in the picker, and the program that
+// renders them (its templates, texts, CSS and JavaScript). Not the footer's time of the last
+// refresh, or the meal shown first, which depends on the time of day. sw.js compares it with
+// the hashes /api/days lists, to know whether its saved copy of a page is current.
+func pageHash(p pageData) string {
+	sum := sha256.New()
+	_ = json.NewEncoder(sum).Encode([]any{programVersion(), p.Date, p.Notice, p.Calendar, p.Canteens})
+	return hex.EncodeToString(sum.Sum(nil)[:6])
+}
+
+// programVersion is a hash of the running program, which embeds the templates, texts and
+// static files, so it changes with any change to how a page looks. Empty if the program
+// can't be read; then only changes to the menus change the hashes.
+var programVersion = sync.OnceValue(func() string {
+	path, err := os.Executable()
+	if err != nil {
+		return ""
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return ""
+	}
+	defer f.Close()
+	sum := sha256.New()
+	if _, err := io.Copy(sum, f); err != nil {
+		return ""
+	}
+	return hex.EncodeToString(sum.Sum(nil)[:6])
+})
+
+// dayHashes lists the hash of each day's page (see pageHash), so sw.js can check all its
+// saved copies with one small request instead of downloading each page again. Neither
+// browsers nor Cloudflare keep it: it must be current.
+func (s *Server) dayHashes(w http.ResponseWriter, r *http.Request) {
+	now := time.Now().In(s.Zone)
+	hashes := map[string]string{}
+	for _, d := range s.offered(now.Format(time.DateOnly)) {
+		hashes[d] = s.buildPage(pageLang, d, "", now).Hash
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, hashes)
 }
 
 // canteenView prepares one canteen's menu in both languages. Every dish is included: app.js
