@@ -29,6 +29,23 @@ const PAGES = 'mp-pages';
 const PHOTOS = 'mp-photos';
 const STATIC_PREFIX = 'mp-static-'; // + the static files' version, see staticVersion in server.go
 
+// Every download this worker makes for saving gets SAVE_WAIT at most, and is read to the end
+// before it goes into a cache (see download). In flight mode, iPhones don't fail a request but
+// keep it waiting: without a limit, a photo being saved when the connection went would keep its
+// cache entry half written, and the iPhone then also held up reading the other caches, so a
+// page opened offline came without its JavaScript.
+const SAVE_WAIT = 20000;
+
+// download fetches url for saving, all of it, within SAVE_WAIT. It answers a copy whose body is
+// already complete, null when the server answered with an error, and throws when the network
+// fails or takes too long.
+async function download(url, options = {}) {
+  const response = await fetch(url, { ...options, signal: AbortSignal.timeout(SAVE_WAIT) });
+  if (!response.ok) return null;
+  const body = await response.blob();
+  return new Response(body, { status: response.status, statusText: response.statusText, headers: response.headers });
+}
+
 // Today in Zurich as YYYY-MM-DD, like the server's dates.
 function today() {
   const parts = Object.fromEntries(new Intl.DateTimeFormat('en', {
@@ -91,7 +108,7 @@ function latestHashes(fresh = false) {
 // hash is added to the address, so Cloudflare, which may keep a page for a minute, can't
 // answer with a copy from before the change (the server ignores it).
 function fetchPage(day, hash) {
-  return fetch(hash ? `${pageURL(day)}&h=${hash}` : pageURL(day), { cache: 'no-store' });
+  return fetch(hash ? `${pageURL(day)}&h=${hash}` : pageURL(day), { cache: 'no-store', signal: AbortSignal.timeout(SAVE_WAIT) });
 }
 
 // ---------- saving ----------
@@ -210,8 +227,10 @@ const QUIET = 3000;
 
 async function savePhoto(photos, url) {
   while (Date.now() < quietUntil) await new Promise((resolve) => setTimeout(resolve, quietUntil - Date.now()));
-  const response = await fetch(url, { priority: 'low' }).catch(() => null);
-  if (response?.ok) await photos.put(url, response);
+  // A network failure stops this save (see inParallel): with the connection gone, the next
+  // photos would only wait for their SAVE_WAIT too. The next save goes on from here.
+  const response = await download(url, { priority: 'low' });
+  if (response) await photos.put(url, response);
 }
 
 // The version of the static files a page uses: the ?v= of its links, see staticVersion in
@@ -258,11 +277,15 @@ async function saveStatic(html) {
   try {
     // The fonts are linked from app.css, relative to it.
     for (const css of [...urls].filter((url) => new URL(url).pathname.endsWith('.css'))) {
-      const text = await (await cache.match(css) || await fetch(css)).text();
+      const text = await (await cache.match(css) || await download(css))?.text();
+      if (text === undefined) return false;
       for (const [, path] of text.matchAll(/url\(['"]?([^'")]+)['"]?\)/g)) urls.add(new URL(path, css).href);
     }
     for (const url of urls) {
-      if (!(await cache.match(url))) await cache.add(url);
+      if (await cache.match(url)) continue;
+      const response = await download(url);
+      if (!response) return false;
+      await cache.put(url, response);
     }
     return true;
   } catch {
@@ -309,11 +332,19 @@ async function prunePhotos() {
   return { photos, wanted, have };
 }
 
-// inParallel runs work for every item, at most limit at a time.
+// inParallel runs work for every item, at most limit at a time. When work fails, the items not
+// started yet are dropped, and it fails too.
 async function inParallel(items, limit, work) {
   const queue = [...items];
   await Promise.all(Array.from({ length: limit }, async () => {
-    while (queue.length) await work(queue.shift());
+    while (queue.length) {
+      try {
+        await work(queue.shift());
+      } catch (error) {
+        queue.length = 0;
+        throw error;
+      }
+    }
   }));
 }
 
@@ -328,9 +359,26 @@ self.addEventListener('fetch', (e) => {
   } else if (url.pathname.startsWith('/photos/')) {
     e.respondWith(photo(e.request));
   } else if (url.pathname.startsWith('/static/')) {
-    e.respondWith(caches.match(e.request, { ignoreVary: true }).then((saved) => saved || fetch(e.request)));
+    e.respondWith(staticFile(e.request));
   }
 });
+
+// staticFile answers with a saved static file, or else from the network. It looks only in the
+// static files' caches, the one of the file's version (its ?v=) first: asking all caches at
+// once (caches.match) would also ask the photos' cache, which may be busy saving a photo.
+// From the network, it fails at once when the device says it is offline, and after SAVE_WAIT
+// at the latest.
+async function staticFile(request) {
+  const version = new URL(request.url).searchParams.get('v');
+  const names = (await caches.keys()).filter((name) => name.startsWith(STATIC_PREFIX))
+    .sort((a, b) => (b === STATIC_PREFIX + version) - (a === STATIC_PREFIX + version));
+  for (const name of names) {
+    const saved = await (await caches.open(name)).match(request, { ignoreVary: true });
+    if (saved) return saved;
+  }
+  if (self.navigator.onLine === false) return Response.error();
+  return fetch(request, { signal: AbortSignal.timeout(SAVE_WAIT) }).catch(() => Response.error());
+}
 
 // photo answers from the saved photos, or else from the network. A photo from the network is
 // kept too, so a photo the visitor opened isn't downloaded again by the next save. A photo not
@@ -343,10 +391,15 @@ async function photo(request) {
   const saved = await photos.match(request, { ignoreVary: true });
   if (saved) return saved;
   if (self.navigator.onLine === false) return Response.error();
-  const network = fetch(request);
+  const network = fetch(request, { signal: AbortSignal.timeout(SAVE_WAIT) });
   const slow = new Promise((resolve) => setTimeout(resolve, NETWORK_WAIT, null));
   const response = (await Promise.race([network.catch(() => null), slow])) || Response.error();
-  if (response.ok) photos.put(request, response.clone()).catch(() => {});
+  // Kept once it has come in full (see SAVE_WAIT).
+  if (response.ok) {
+    response.clone().blob()
+      .then((body) => photos.put(request, new Response(body, { headers: response.headers })))
+      .catch(() => {});
+  }
   return response;
 }
 

@@ -11,6 +11,9 @@
 //	POST /__test/change?day=YYYY-MM-DD   renames the first dish of that day ("... (changed)")
 //	POST /__test/mode?delay=ms           answers everything after that long
 //	POST /__test/mode?down=1             drops every connection, as if offline
+//	POST /__test/mode?hang=1             answers nothing, and photos only in part, as iPhones in
+//	                                     flight mode do: their requests wait instead of failing
+//	POST /__test/mode?photodelay=ms      answers the large photos after that long
 //	POST /__test/mode                    back to normal
 //	GET  /__test/log                     the page and /api/days requests since the last call
 //	                                     (pages fetched by app.js are marked " (app)")
@@ -33,6 +36,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -140,10 +144,11 @@ type controls struct {
 	store   *menu.Store
 	catalog *catalog.Catalog
 
-	mu    sync.Mutex
-	delay time.Duration
-	down  bool
-	log   []string
+	mu         sync.Mutex
+	delay      time.Duration
+	photoDelay time.Duration
+	down, hang bool
+	log        []string
 }
 
 func (c *controls) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -152,9 +157,12 @@ func (c *controls) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		c.change(w, r.URL.Query().Get("day"))
 		return
 	case "/__test/mode":
-		ms, _ := strconv.Atoi(r.URL.Query().Get("delay"))
+		q := r.URL.Query()
+		ms, _ := strconv.Atoi(q.Get("delay"))
+		photoMS, _ := strconv.Atoi(q.Get("photodelay"))
 		c.mu.Lock()
-		c.delay, c.down = time.Duration(ms)*time.Millisecond, r.URL.Query().Has("down")
+		c.delay, c.photoDelay = time.Duration(ms)*time.Millisecond, time.Duration(photoMS)*time.Millisecond
+		c.down, c.hang = q.Has("down"), q.Has("hang")
 		c.mu.Unlock()
 		return
 	case "/__test/log":
@@ -184,6 +192,27 @@ func (c *controls) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	time.Sleep(delay)
+	if strings.HasPrefix(r.URL.Path, "/photos/") && strings.Contains(r.URL.Path, "-large") {
+		c.mu.Lock()
+		photoDelay := c.photoDelay
+		c.mu.Unlock()
+		time.Sleep(photoDelay)
+	}
+	c.mu.Lock()
+	hang := c.hang
+	c.mu.Unlock()
+	if hang {
+		// Photos start to come, then stop; everything else gets no answer at all.
+		if strings.HasPrefix(r.URL.Path, "/photos/") {
+			w.Header().Set("Content-Type", "image/jpeg")
+			w.Header().Set("Content-Length", "100000")
+			w.WriteHeader(http.StatusOK)
+			_, _ = w.Write([]byte{0xff, 0xd8, 0xff})
+			_ = http.NewResponseController(w).Flush()
+		}
+		<-r.Context().Done()
+		return
+	}
 	c.site.ServeHTTP(w, r)
 }
 
