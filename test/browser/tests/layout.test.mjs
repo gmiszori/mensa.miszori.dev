@@ -86,7 +86,8 @@ test('after a switch, the photos on the first screen are there when the menus sh
 test('an opened dish shows its large photo, 828 pixels wide', async () => {
   const { page, close } = await openSite(t);
   try {
-    await page.click('.dish-row.has-photo');
+    // The first dish with a photo of the meal shown (lunch or dinner, by the time of day).
+    await page.evaluate(() => [...document.querySelectorAll('.dish-row.has-photo')].find((row) => row.offsetParent).click());
     const photo = await page.waitForFunction(() => {
       const img = document.querySelector('details[open] .photo');
       return img && img.complete && img.naturalWidth > 0 && { src: new URL(img.src).pathname, width: img.naturalWidth };
