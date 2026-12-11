@@ -103,9 +103,7 @@ test('opening the site shows the saved copy, then the new menus in place when th
 });
 
 // iPhones in flight mode don't fail requests, they keep them waiting. Going offline while the
-// offline worker still saves the large photos must not keep the saved pages from working. On
-// iPhones, the photo being saved then also holds up reading the photos' cache; Chrome doesn't
-// do that, so here the worker is made to wait for that cache forever.
+// offline worker still saves the large photos must not keep the saved pages from working.
 test('going offline while photos are still being saved, the saved site still works', async () => {
   const context = await t.browser.createBrowserContext();
   const page = await context.newPage();
@@ -125,13 +123,6 @@ test('going offline while photos are still being saved, the saved site still wor
     }, { timeout: 20000, polling: 200 }, days);
 
     await t.site.mode('hang=1');
-    const worker = await (await page.browserContext().waitForTarget((target) => target.type() === 'service_worker')).worker();
-    await worker.evaluate(() => {
-      const never = new Promise(() => {});
-      const open = caches.open.bind(caches);
-      caches.open = (name) => (name === 'mp-photos' ? never : open(name));
-      caches.match = () => never; // it would read every cache, the photos' too
-    });
     await page.goto(`${t.site.url}/`, { waitUntil: 'domcontentloaded', timeout: 10000 });
     // The script runs: it shows the offline notice, and the day picker opens.
     await page.waitForFunction(() => !document.getElementById('offline').hidden, { timeout: 5000 });

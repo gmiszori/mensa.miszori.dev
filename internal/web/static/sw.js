@@ -31,9 +31,8 @@ const STATIC_PREFIX = 'mp-static-'; // + the static files' version, see staticVe
 
 // Every download this worker makes for saving gets SAVE_WAIT at most, and is read to the end
 // before it goes into a cache (see download). In flight mode, iPhones don't fail a request but
-// keep it waiting: without a limit, a photo being saved when the connection went would keep its
-// cache entry half written, and the iPhone then also held up reading the other caches, so a
-// page opened offline came without its JavaScript.
+// keep it waiting: without a limit, a photo being saved when the connection went would hold up
+// all saving after it (see save) for as long as this worker runs.
 const SAVE_WAIT = 20000;
 
 // download fetches url for saving, all of it, within SAVE_WAIT. It answers a copy whose body is
@@ -363,19 +362,11 @@ self.addEventListener('fetch', (e) => {
   }
 });
 
-// staticFile answers with a saved static file, or else from the network. It looks only in the
-// static files' caches, the one of the file's version (its ?v=) first: asking all caches at
-// once (caches.match) would also ask the photos' cache, which may be busy saving a photo.
-// From the network, it fails at once when the device says it is offline, and after SAVE_WAIT
-// at the latest.
+// staticFile answers with a saved static file, or else from the network: then it fails at once
+// when the device says it is offline, and after SAVE_WAIT at the latest.
 async function staticFile(request) {
-  const version = new URL(request.url).searchParams.get('v');
-  const names = (await caches.keys()).filter((name) => name.startsWith(STATIC_PREFIX))
-    .sort((a, b) => (b === STATIC_PREFIX + version) - (a === STATIC_PREFIX + version));
-  for (const name of names) {
-    const saved = await (await caches.open(name)).match(request, { ignoreVary: true });
-    if (saved) return saved;
-  }
+  const saved = await caches.match(request, { ignoreVary: true });
+  if (saved) return saved;
   if (self.navigator.onLine === false) return Response.error();
   return fetch(request, { signal: AbortSignal.timeout(SAVE_WAIT) }).catch(() => Response.error());
 }
