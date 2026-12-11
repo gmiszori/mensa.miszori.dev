@@ -39,7 +39,7 @@ const SAVE_WAIT = 20000;
 // already complete, null when the server answered with an error, and throws when the network
 // fails or takes too long.
 async function download(url, options = {}) {
-  const response = await fetch(url, { ...options, signal: AbortSignal.timeout(SAVE_WAIT) });
+  const response = await fromServer(url, { ...options, signal: AbortSignal.timeout(SAVE_WAIT) });
   if (!response.ok) return null;
   const body = await response.blob();
   return new Response(body, { status: response.status, statusText: response.statusText, headers: response.headers });
@@ -70,6 +70,44 @@ self.addEventListener('activate', (e) => e.waitUntil((async () => {
   }
 })()));
 
+// ---------- the connection ----------
+//
+// Whether the server can be reached: 'online', 'offline', or 'unknown' until a request tells,
+// each time this worker starts. In flight mode iPhones still say they are online, so the
+// device's word (navigator.onLine) only counts when it says offline; otherwise requests tell:
+// a failure, or no answer in time, means offline; an answer to a request no cache can answer
+// (a page, /api/days) means online. Every open page is told when it changes (see the
+// connection in app.js), and app.js has it ask the server again every 10 s while offline (see
+// probe). While offline, nothing waits for the network: saved pages come at once, and photos
+// and static files that aren't saved fail at once.
+
+let connection = 'unknown';
+function setConnection(state) {
+  if (state === connection) return;
+  connection = state;
+  self.clients.matchAll({ type: 'window' }).then((clients) => {
+    for (const client of clients) client.postMessage({ connection: state });
+  }).catch(() => {});
+}
+function isOffline() {
+  if (self.navigator.onLine === false) setConnection('offline');
+  return connection === 'offline';
+}
+
+// fromServer fetches from the server, noting what that tells about the connection (see above).
+// With live, the request is one no cache answers, so an answer means online. A request the page
+// called off (switching to another day, say) tells nothing.
+async function fromServer(request, options = undefined, live = false) {
+  try {
+    const response = await fetch(request, options);
+    if (live) setConnection(response.status >= 500 ? 'offline' : 'online');
+    return response;
+  } catch (error) {
+    if (error?.name !== 'AbortError') setConnection('offline');
+    throw error;
+  }
+}
+
 // ---------- checking ----------
 //
 // The server gives each day's page a short hash (data-hash on <body>) that changes whenever
@@ -87,11 +125,16 @@ const hashOf = (html) => html.match(/<body[^>]*?\sdata-hash="([0-9a-f]+)"/)?.[1]
 
 // latestHashes is the server's hash of each day it offers, or null when it doesn't answer
 // (within NETWORK_WAIT) or the device says it is offline. With fresh, an answer from before
-// this call won't do.
+// this call won't do, and the server is asked even when it couldn't be reached before: that is
+// how the connection is checked again (see probe).
 function latestHashes(fresh = false) {
-  if (self.navigator.onLine === false) return Promise.resolve(null);
+  if (self.navigator.onLine === false) {
+    setConnection('offline');
+    return Promise.resolve(null);
+  }
+  if (!fresh && connection === 'offline') return Promise.resolve(null);
   if (!fresh && hashes && Date.now() - hashes.at < FRESH) return Promise.resolve(hashes.days);
-  asking ||= fetch('/api/days', { cache: 'no-store', signal: AbortSignal.timeout(NETWORK_WAIT) })
+  asking ||= fromServer('/api/days', { cache: 'no-store', signal: AbortSignal.timeout(NETWORK_WAIT) }, true)
     .then((response) => (response.ok ? response.json() : null))
     .then((days) => {
       if (!days || typeof days !== 'object') return null;
@@ -107,7 +150,7 @@ function latestHashes(fresh = false) {
 // hash is added to the address, so Cloudflare, which may keep a page for a minute, can't
 // answer with a copy from before the change (the server ignores it).
 function fetchPage(day, hash) {
-  return fetch(hash ? `${pageURL(day)}&h=${hash}` : pageURL(day), { cache: 'no-store', signal: AbortSignal.timeout(SAVE_WAIT) });
+  return fromServer(hash ? `${pageURL(day)}&h=${hash}` : pageURL(day), { cache: 'no-store', signal: AbortSignal.timeout(SAVE_WAIT) }, true);
 }
 
 // ---------- saving ----------
@@ -119,6 +162,16 @@ let saving = Promise.resolve();
 self.addEventListener('message', (e) => {
   if (isDay(e.data?.refresh)) {
     e.waitUntil(refreshPage(e.data.refresh).then((answer) => e.ports[0]?.postMessage(answer)));
+    return;
+  }
+  // The connection as this worker knows it, and with probe, as the server's answer (or its
+  // silence) tells now (see probe in app.js).
+  if (e.data?.connection === true) {
+    e.ports[0]?.postMessage(connection);
+    return;
+  }
+  if (e.data?.probe === true) {
+    e.waitUntil(latestHashes(true).then(() => e.ports[0]?.postMessage(connection)));
     return;
   }
   // Which days can open offline (see reachable in app.js).
@@ -137,6 +190,7 @@ self.addEventListener('message', (e) => {
 // is that of the static files of the page asking, which is current: it came from the server or
 // was just checked against it.
 async function save(days, version) {
+  if (isOffline()) return;
   const pages = await caches.open(PAGES);
   const latest = await latestHashes();
   for (const day of days) await savePage(pages, day, false, latest);
@@ -195,8 +249,9 @@ async function refreshPage(day) {
     const pages = await caches.open(PAGES);
     const shown = await pages.match(pageURL(day));
     const latest = await latestHashes(true);
-    if (shown && latest?.[day] && shown.headers.get('x-hash') === latest[day]) return { online: true, changed: false };
-    const response = await fetchPage(day, latest?.[day]);
+    if (!latest) return { online: false }; // see connection
+    if (shown && latest[day] && shown.headers.get('x-hash') === latest[day]) return { online: true, changed: false };
+    const response = await fetchPage(day, latest[day]);
     if (response.status >= 500) return { online: false };
     // A redirect means the day has passed while the page was open: reloading takes care of it.
     if (!response.ok || response.redirected) return { online: true, changed: true, reload: true };
@@ -363,27 +418,31 @@ self.addEventListener('fetch', (e) => {
 });
 
 // staticFile answers with a saved static file, or else from the network: then it fails at once
-// when the device says it is offline, and after SAVE_WAIT at the latest.
+// while offline, and after SAVE_WAIT at the latest.
 async function staticFile(request) {
   const saved = await caches.match(request, { ignoreVary: true });
   if (saved) return saved;
-  if (self.navigator.onLine === false) return Response.error();
-  return fetch(request, { signal: AbortSignal.timeout(SAVE_WAIT) }).catch(() => Response.error());
+  if (isOffline()) return Response.error();
+  return fromServer(request, { signal: AbortSignal.timeout(SAVE_WAIT) }).catch(() => Response.error());
 }
 
 // photo answers from the saved photos, or else from the network. A photo from the network is
 // kept too, so a photo the visitor opened isn't downloaded again by the next save. A photo not
-// saved yet fails at once when the device says it is offline, and when the network doesn't
-// answer within NETWORK_WAIT (iPhones in flight mode keep the request waiting): app.js then
-// shows the dish without a photo instead of an empty square (see dropPhoto).
+// saved yet fails at once while offline, and when the network doesn't answer in time
+// (iPhones in flight mode keep the request waiting): within NETWORK_WAIT while the server can
+// be reached, PHOTO_WAIT while that isn't known yet, so the menus aren't held up long when
+// the site opens offline (see photosSettled in app.js). app.js then shows the dish without a
+// photo instead of an empty square (see dropPhoto).
+const PHOTO_WAIT = 1000;
+
 async function photo(request) {
   if (request.url.includes('-large')) quietUntil = Date.now() + QUIET;
   const photos = await caches.open(PHOTOS);
   const saved = await photos.match(request, { ignoreVary: true });
   if (saved) return saved;
-  if (self.navigator.onLine === false) return Response.error();
-  const network = fetch(request, { signal: AbortSignal.timeout(SAVE_WAIT) });
-  const slow = new Promise((resolve) => setTimeout(resolve, NETWORK_WAIT, null));
+  if (isOffline()) return Response.error();
+  const network = fromServer(request, { signal: AbortSignal.timeout(SAVE_WAIT) });
+  const slow = new Promise((resolve) => setTimeout(resolve, connection === 'online' ? NETWORK_WAIT : PHOTO_WAIT, null));
   const response = (await Promise.race([network.catch(() => null), slow])) || Response.error();
   // Kept once it has come in full (see SAVE_WAIT).
   if (response.ok) {
@@ -400,7 +459,7 @@ async function photo(request) {
 // the one the server would show too. Other days come from the network, falling back to the first
 // saved day when that fails or takes too long: a server error (during a deploy, say) counts as
 // failing, and so does no answer within NETWORK_WAIT, since in flight mode iPhones don't fail the
-// request, they keep waiting for a connection. When the device says it is offline, the network
+// request, they keep waiting for a connection. While offline (see the connection), the network
 // isn't tried at all.
 const NETWORK_WAIT = 3000;
 
@@ -408,9 +467,9 @@ async function page(e, url) {
   if (await removePages([])) e.waitUntil(prunePhotos()); // after answering, so the page isn't slowed down
   const days = await savedDays();
   const day = url.searchParams.get('day') || days[0];
-  const offline = self.navigator.onLine === false || e.request.headers.get('X-Mensaplan-Offline') === '1';
+  const offline = isOffline() || e.request.headers.get('X-Mensaplan-Offline') === '1';
   if (days.includes(day)) return e.request.headers.get('X-Mensaplan-Page') === '1' && !offline ? checkedPage(e, day) : savedPage(day);
-  const network = offline ? Promise.reject(new Error('offline')) : fetch(e.request);
+  const network = offline ? Promise.reject(new Error('offline')) : fromServer(e.request, undefined, true);
   const slow = new Promise((resolve) => setTimeout(resolve, NETWORK_WAIT, 'slow'));
   const first = await Promise.race([network.catch(() => null), slow]);
   if (first instanceof Response && first.status < 500) return first;
@@ -431,14 +490,19 @@ async function page(e, url) {
 //     it comes, as for a day that wasn't saved);
 //   - no answer in time, or the new page doesn't come: the saved copy, for app.js to check
 //     as when the site opens (see refreshPage).
-// When app.js says the device is offline (X-Mensaplan-Offline), the saved copy comes at once:
-// this worker's navigator.onLine doesn't always agree with the page's.
+// While offline (see the connection), or when app.js says the device is (X-Mensaplan-Offline),
+// the saved copy comes at once: this worker's navigator.onLine doesn't always agree with the
+// page's.
 const CHECK_WAIT = 300;
+const RECHECK_AFTER = 10 * 1000;
 const storing = new Map(); // day -> the new copy being saved
 
 async function checkedPage(e, day) {
   const pages = await caches.open(PAGES);
   const saved = await pages.match(pageURL(day));
+  // An answer from more than RECHECK_AFTER ago is used, but the server is asked again meanwhile,
+  // so a connection lost since (flight mode, which iPhones don't report) shows soon.
+  if (hashes && Date.now() - hashes.at > RECHECK_AFTER) latestHashes(true);
   const latest = await Promise.race([latestHashes(), new Promise((resolve) => setTimeout(resolve, CHECK_WAIT, null))]);
   const want = latest?.[day];
   if (!want) return savedPage(day);

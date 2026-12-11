@@ -13,6 +13,11 @@
 (() => {
   'use strict';
 
+  // Whether the server can be reached, as sw.js tells (see the connection, further down):
+  // 'online', 'offline' or 'unknown'. Offline also when the device says so.
+  let connection = 'unknown';
+  const offlineNow = () => navigator.onLine === false || connection === 'offline';
+
   const body = document.body;
   const root = document.documentElement;
   const allTexts = JSON.parse(body.dataset.texts || '{}'); // {en: {...}, de: {...}}
@@ -278,7 +283,7 @@
   // them, and bring pages back from the back/forward cache. Once its day has passed, go to the
   // current menus. Offline, yesterday's menus beat an error page: wait for the connection.
   function leavePastDay() {
-    if (!isToday || body.dataset.date === zurichDate() || navigator.onLine === false) return false;
+    if (!isToday || body.dataset.date === zurichDate() || offlineNow()) return false;
     location.replace('/');
     return true;
   }
@@ -987,7 +992,7 @@
     let url = href;
     try {
       // Offline, sw.js answers with the saved copy without asking the server (see checkedPage).
-      const headers = { 'X-Mensaplan-Page': '1', ...(navigator.onLine === false && { 'X-Mensaplan-Offline': '1' }) };
+      const headers = { 'X-Mensaplan-Page': '1', ...(offlineNow() && { 'X-Mensaplan-Offline': '1' }) };
       const response = await fetch(href, { headers, signal: controller.signal });
       if (!response.ok) throw new Error(`status ${response.status}`);
       // Offline, sw.js answers a day it hasn't saved with the first saved one instead; here
@@ -1102,7 +1107,10 @@
     for (const note of document.querySelectorAll('main > p.notice:not([id])')) note.remove();
     document.getElementById('new-menus').after(...doc.querySelectorAll('main > p.notice:not([id])'));
     document.getElementById('new-menus').hidden = true;
-    offlineNotice.hidden = true;
+    // Offline, the notice stays, with the time of the menus now shown.
+    if (!body.dataset.saved) shownAt = Date.now();
+    if (connection === 'offline') showOffline();
+    else offlineNotice.hidden = true;
     grid.replaceChildren(...doc.getElementById('canteens').children);
     const days = document.querySelector('.day-list');
     const newDays = doc.querySelector('.day-list');
@@ -1643,21 +1651,24 @@
   //   - if the menus changed: the new ones replace them in place, the way another day would
   //     (sw.js saved them meanwhile), unless the visitor already started using the page; then
   //     a notice offers them instead, so nothing jumps while reading.
-  // Without an answer it asks again as soon as the device is back online. A saved day switched
-  // to in place is checked by sw.js before it comes (see checkedPage), so it isn't marked.
+  // Without an answer it asks again as soon as the connection is back (see the connection). A
+  // saved day switched to in place is checked by sw.js before it comes (see checkedPage), so it
+  // isn't marked.
 
   const OFFLINE_AFTER = 1000;
   const dayOf = (link) => new URL(link.href).searchParams.get('day');
   let dayLinks = [...document.querySelectorAll('[data-day-link]')];
   const offlineNotice = document.getElementById('offline');
+  let shownAt = Date.now(); // when the menus shown last came from the server (see showOffline)
+  let recheck = null; // checkSaved's question, until the server answered it
 
   function checkSaved() {
     const saved = Number(body.dataset.saved);
     if (!saved) return false;
     showSavedDayNotice();
     showSavedDays();
-    const showSoon = setTimeout(() => showOffline(saved), OFFLINE_AFTER);
-    if (navigator.onLine === false) showOffline(saved);
+    const showSoon = setTimeout(() => { if (connection !== 'online') showOffline(); }, OFFLINE_AFTER);
+    if (offlineNow()) setConnection('offline');
     let inUse = false;
     for (const type of ['pointerdown', 'keydown', 'wheel', 'touchstart']) {
       window.addEventListener(type, () => { inUse = true; }, { once: true, passive: true });
@@ -1666,7 +1677,9 @@
     const ask = () => (answered ? Promise.resolve() : askWorker({ refresh: body.dataset.date })).then((answer) => {
       if (!answer?.online || answered) return;
       answered = true;
+      recheck = null;
       clearTimeout(showSoon);
+      setConnection('online');
       offlineNotice.hidden = true;
       for (const link of dayLinks) offerDay(link, true);
       if (!answer.changed) {
@@ -1677,8 +1690,8 @@
       else if (answer.reload) location.reload(); // the day has passed
       else switchDay(location.href, false);
     });
-    ask().then(() => { if (!answered) showOffline(saved); }); // the request failed
-    window.addEventListener('online', ask);
+    recheck = ask;
+    ask().then(() => { if (!answered) showOffline(); }); // the server couldn't be reached
     return true;
   }
 
@@ -1693,7 +1706,10 @@
     });
   }
 
-  function showOffline(saved) {
+  // showOffline shows the offline notice, with the time the menus shown were saved, or came
+  // from the server.
+  function showOffline() {
+    const saved = Number(body.dataset.saved) || shownAt;
     offlineNotice.hidden = false;
     setText(document.getElementById('offline-text'), 'offline', new Intl.DateTimeFormat('de-CH', {
       timeZone: 'Europe/Zurich', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit',
@@ -1712,11 +1728,11 @@
     return Promise.race([answer, unsure]);
   }
   function reachable(link) {
-    if (navigator.onLine !== false) return Promise.resolve(true);
+    if (!offlineNow()) return Promise.resolve(true);
     return savedDaysNow().then((days) => days === null || days.includes(dayOf(link)));
   }
   function markOfflineDays() {
-    if (navigator.onLine !== false) return;
+    if (!offlineNow()) return;
     savedDaysNow().then((days) => {
       if (days === null) return;
       for (const link of dayLinks) {
@@ -1724,7 +1740,6 @@
       }
     });
   }
-  window.addEventListener('offline', markOfflineDays);
   // Back online, a page from the network offers every day again (a saved one waits for its
   // check, see checkSaved).
   window.addEventListener('online', () => {
@@ -1774,9 +1789,51 @@
     navigator.serviceWorker.ready.then((registration) => registration.active?.postMessage({ save: days, version }));
   }
 
+  // ---------- the connection ----------
+  //
+  // sw.js sees every request to the server, so it knows best whether the server can be
+  // reached, and tells this page whenever that changes (see the connection in sw.js); the
+  // device's own word only counts when it says offline, as iPhones say they are online in
+  // flight mode too. While offline, the notice shows whatever day is shown, the picker offers
+  // only the saved days, and every PROBE_EVERY, while the page is in view, sw.js asks the
+  // server again; also as soon as the page comes back into view or the device says it is
+  // online. Once the server answers, the notice goes, every day is offered again, and a saved
+  // copy being shown is checked (see checkSaved).
+
+  const PROBE_EVERY = 10000;
+  let probing = null;
+
+  function setConnection(state) {
+    if ((state !== 'online' && state !== 'offline') || state === connection) return;
+    connection = state;
+    clearInterval(probing);
+    if (state === 'offline') {
+      showOffline();
+      markOfflineDays();
+      probing = setInterval(probe, PROBE_EVERY);
+      return;
+    }
+    offlineNotice.hidden = true;
+    for (const link of dayLinks) offerDay(link, true);
+    if (recheck) recheck();
+    else saveDays();
+  }
+
+  function probe() {
+    if (document.visibilityState === 'visible') askWorker({ probe: true }).then(setConnection);
+  }
+  document.addEventListener('visibilitychange', () => { if (connection === 'offline') probe(); });
+  window.addEventListener('online', probe);
+  window.addEventListener('offline', () => setConnection('offline'));
+  navigator.serviceWorker?.addEventListener('message', (e) => setConnection(e.data?.connection));
+  // Messages from sw.js otherwise wait for DOMContentLoaded, which a script from elsewhere
+  // (Cloudflare's analytics) holds up while it hangs in flight mode.
+  navigator.serviceWorker?.startMessages?.();
+
   function keepOffline() {
     if (!('serviceWorker' in navigator)) return;
     navigator.serviceWorker.register('/sw.js').catch(() => { /* no offline copies, nothing else changes */ });
+    askWorker({ connection: true }).then(setConnection); // a worker still running knows already
     // A saved page saves the days once the check finds the server (see checkSaved).
     if (!checkSaved()) saveDays();
   }

@@ -119,3 +119,24 @@ export async function switchTo(page, day) {
 
 // dishNames lists the names of the dishes shown.
 export const dishNames = (page) => page.$$eval('.dishes:not([hidden]) > .dish:not([hidden]) .name-text', (names) => names.map((n) => n.textContent));
+
+// connection is what the offline worker knows about the connection: 'online', 'offline' or
+// 'unknown' (see the connection in sw.js).
+export const connection = (page) => page.evaluate(() => new Promise((resolve) => {
+  const channel = new MessageChannel();
+  channel.port1.onmessage = (e) => resolve(e.data);
+  navigator.serviceWorker.controller.postMessage({ connection: true }, [channel.port2]);
+}));
+
+// forgetPhotos deletes the saved small photos of a day, as if saving them hadn't got that far,
+// and empties the browser's own cache, which would have them too.
+export async function forgetPhotos(page, day) {
+  await page.evaluate(async (day) => {
+    const html = await (await (await caches.open('mp-pages')).match(new URL(`/?day=${day}`, location.href).href)).text();
+    const photos = await caches.open('mp-photos');
+    for (const path of new Set(html.match(/\/photos\/[0-9a-f]+\.jpg/g))) await photos.delete(new URL(path, location.href).href);
+  }, day);
+  const session = await page.createCDPSession();
+  await session.send('Network.clearBrowserCache');
+  await session.detach();
+}

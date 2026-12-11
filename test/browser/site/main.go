@@ -11,8 +11,9 @@
 //	POST /__test/change?day=YYYY-MM-DD   renames the first dish of that day ("... (changed)")
 //	POST /__test/mode?delay=ms           answers everything after that long
 //	POST /__test/mode?down=1             drops every connection, as if offline
-//	POST /__test/mode?hang=1             answers nothing, and photos only in part, as iPhones in
-//	                                     flight mode do: their requests wait instead of failing
+//	POST /__test/mode?hang=1             answers nothing, as iPhones in flight mode do: their
+//	                                     requests wait instead of failing. Photos already on
+//	                                     their way come only in part.
 //	POST /__test/mode?photodelay=ms      answers the large photos after that long
 //	POST /__test/mode                    back to normal
 //	GET  /__test/log                     the page and /api/days requests since the last call
@@ -148,6 +149,7 @@ type controls struct {
 	delay      time.Duration
 	photoDelay time.Duration
 	down, hang bool
+	hangSince  time.Time
 	log        []string
 }
 
@@ -162,6 +164,9 @@ func (c *controls) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		photoMS, _ := strconv.Atoi(q.Get("photodelay"))
 		c.mu.Lock()
 		c.delay, c.photoDelay = time.Duration(ms)*time.Millisecond, time.Duration(photoMS)*time.Millisecond
+		if q.Has("hang") && !c.hang {
+			c.hangSince = time.Now()
+		}
 		c.down, c.hang = q.Has("down"), q.Has("hang")
 		c.mu.Unlock()
 		return
@@ -175,6 +180,7 @@ func (c *controls) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	started := time.Now()
 	c.mu.Lock()
 	delay, down := c.delay, c.down
 	if r.URL.Path == "/api/days" || r.URL.Path == "/" && r.URL.RawQuery != "" {
@@ -199,11 +205,11 @@ func (c *controls) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		time.Sleep(photoDelay)
 	}
 	c.mu.Lock()
-	hang := c.hang
+	hang, under := c.hang, started.Before(c.hangSince)
 	c.mu.Unlock()
 	if hang {
-		// Photos start to come, then stop; everything else gets no answer at all.
-		if strings.HasPrefix(r.URL.Path, "/photos/") {
+		// A photo already on its way starts to come, then stops; anything else gets no answer.
+		if under && strings.HasPrefix(r.URL.Path, "/photos/") {
 			w.Header().Set("Content-Type", "image/jpeg")
 			w.Header().Set("Content-Length", "100000")
 			w.WriteHeader(http.StatusOK)
