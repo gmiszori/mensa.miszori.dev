@@ -56,6 +56,14 @@ type Server struct {
 func (s *Server) Handler() http.Handler {
 	s.page = template.Must(template.New("page.html").Funcs(template.FuncMap{
 		"price": formatPrice,
+		// The feedback address, kept from Cloudflare's Email Obfuscation: for an address, it adds
+		// a script to the end of the page that the page waits for, and offline the iPhone keeps
+		// that request waiting, so app.js never ran. Cloudflare leaves out what is between these
+		// comments, which html/template would otherwise remove.
+		"email": func(address string) template.HTML {
+			a := html.EscapeString(address)
+			return template.HTML(`<!--email_off--><a href="mailto:` + a + `">` + a + `</a><!--/email_off-->`)
+		},
 		// The address of a dish's large photo, by its key.
 		"largePhoto": func(key string) string { return "/photos/" + key + photos.LargeSuffix + ".jpg" },
 	}).ParseFS(files, "templates/page.html"))

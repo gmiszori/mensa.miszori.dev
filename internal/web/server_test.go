@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -205,6 +206,33 @@ func TestDayHashes(t *testing.T) {
 	}
 	if after[tomorrow] != before[tomorrow] {
 		t.Error("tomorrow's hash changed, though its menus didn't")
+	}
+}
+
+// Every email address on the page is between Cloudflare's email_off comments. Otherwise
+// Cloudflare adds a script for it to the end of the page that the page waits for, and offline
+// an iPhone keeps that request waiting, so the page's own script never runs.
+func TestEmailOff(t *testing.T) {
+	zone, _ := time.LoadLocation("Europe/Zurich")
+	store, err := menu.Open(filepath.Join(t.TempDir(), "menus.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cat, err := catalog.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := (&Server{Zone: zone, Store: store, Catalog: cat, Photos: http.NotFoundHandler(), Log: slog.Default()}).Handler()
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, httptest.NewRequest("GET", "/", nil))
+	page := w.Body.String()
+	if !strings.Contains(page, "mensa@miszori.dev") {
+		t.Fatal("the feedback address is missing")
+	}
+	// Outside the comments, no address is left.
+	outside := regexp.MustCompile(`(?s)<!--email_off-->.*?<!--/email_off-->`).ReplaceAllString(page, "")
+	if addresses := regexp.MustCompile(`[\w.+-]+@[\w-]+\.[\w.]+`).FindAllString(outside, -1); len(addresses) > 0 {
+		t.Errorf("addresses outside <!--email_off-->: %v", addresses)
 	}
 }
 
