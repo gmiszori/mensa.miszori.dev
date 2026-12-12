@@ -6,7 +6,8 @@
 //	go run ./test/browser/site -addr 127.0.0.1:18090
 //
 // Photos are sent with Cache-Control: no-store, so the browser keeps no copy of its own: the
-// tests see only what the offline worker saved.
+// tests see only what the offline worker saved. Pages come without Cloudflare's analytics,
+// which the tests have no business reaching.
 //
 // It prints "ready <address>" once it listens. Besides the site, it answers a few addresses
 // the tests use to change things:
@@ -39,6 +40,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -222,10 +224,34 @@ func (c *controls) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		<-r.Context().Done()
 		return
 	}
-	if strings.HasPrefix(r.URL.Path, "/photos/") {
+	switch {
+	case strings.HasPrefix(r.URL.Path, "/photos/"):
 		w = &noStore{ResponseWriter: w}
+	case r.URL.Path == "/":
+		withoutAnalytics(w, r, c.site)
+		return
 	}
 	c.site.ServeHTTP(w, r)
+}
+
+// analytics is Cloudflare's analytics script in a page (see templates/page.html).
+var analytics = regexp.MustCompile(`<script[^>]*static\.cloudflareinsights\.com[^>]*></script>`)
+
+// withoutAnalytics serves a page without Cloudflare's analytics script.
+func withoutAnalytics(w http.ResponseWriter, r *http.Request, site http.Handler) {
+	page := httptest.NewRecorder()
+	site.ServeHTTP(page, r)
+	body := page.Body.Bytes()
+	if !analytics.Match(body) && page.Code == http.StatusOK && strings.HasPrefix(page.Header().Get("Content-Type"), "text/html") {
+		log.Fatal("no analytics script in the page: update the analytics pattern")
+	}
+	body = analytics.ReplaceAll(body, nil)
+	for name, values := range page.Header() {
+		w.Header()[name] = values
+	}
+	w.Header().Set("Content-Length", strconv.Itoa(len(body)))
+	w.WriteHeader(page.Code)
+	_, _ = w.Write(body)
 }
 
 // noStore sends a response with Cache-Control: no-store, whatever the handler set.
