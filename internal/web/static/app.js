@@ -1833,7 +1833,9 @@
   function keepOffline() {
     if (!('serviceWorker' in navigator)) return;
     navigator.serviceWorker.register('/sw.js').catch(() => { /* no offline copies, nothing else changes */ });
-    askWorker({ connection: true }).then(setConnection); // a worker still running knows already
+    // A worker still running may know it is offline already. That it was online is no news: it
+    // may have been, before the connection went.
+    askWorker({ connection: true }).then((state) => { if (state === 'offline') setConnection(state); });
     // A saved page saves the days once the check finds the server (see checkSaved).
     if (!checkSaved()) saveDays();
   }

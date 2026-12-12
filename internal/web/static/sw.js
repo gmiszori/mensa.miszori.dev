@@ -96,14 +96,16 @@ function isOffline() {
 
 // fromServer fetches from the server, noting what that tells about the connection (see above).
 // With live, the request is one no cache answers, so an answer means online. A request the page
-// called off (switching to another day, say) tells nothing.
+// called off (switching to another day, say) tells nothing; any other failure, running out of
+// time included, means offline. Which it was is told by the page's request, not by the error:
+// Safari calls both an AbortError.
 async function fromServer(request, options = undefined, live = false) {
   try {
     const response = await fetch(request, options);
     if (live) setConnection(response.status >= 500 ? 'offline' : 'online');
     return response;
   } catch (error) {
-    if (error?.name !== 'AbortError') setConnection('offline');
+    if (!(request instanceof Request && request.signal?.aborted)) setConnection('offline');
     throw error;
   }
 }
