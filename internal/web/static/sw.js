@@ -77,7 +77,7 @@ self.addEventListener('activate', (e) => e.waitUntil((async () => {
 // device's word (navigator.onLine) only counts when it says offline; otherwise requests tell:
 // a failure, or no answer in time, means offline; an answer to a request no cache can answer
 // (a page, /api/days) means online. Every open page is told when it changes (see the
-// connection in app.js), and app.js has it ask the server again every 10 s while offline (see
+// connection in app.js), and app.js has it ask the server again every 10 s while in view (see
 // probe). While offline, nothing waits for the network: saved pages come at once, and photos
 // and static files that aren't saved fail at once.
 

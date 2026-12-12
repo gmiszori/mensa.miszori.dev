@@ -10,11 +10,10 @@ inEachBrowser((t) => {
   test('offline is noticed with the app open, the notice stays across switches, and goes once back', async () => {
     const s = await openSite(t);
     try {
+      // Flight mode on, nothing tapped: noticed by the next check of the server (every 10 s,
+      // given up after 3 s).
       await t.site.mode('hang=1');
-      // The server answered within the last 10 s: switching now asks it again (see checkedPage).
-      await new Promise((resolve) => setTimeout(resolve, 10500));
-      await switchTo(s.page, s.days[1]);
-      await s.page.waitForFunction(() => !document.getElementById('offline').hidden, null, { timeout: 5000 });
+      await s.page.waitForFunction(() => !document.getElementById('offline').hidden, null, { timeout: 15000 });
       await waitFor(s.page, async () => (await new Promise((resolve) => {
         const channel = new MessageChannel();
         channel.port1.onmessage = (e) => resolve(e.data);

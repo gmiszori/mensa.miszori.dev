@@ -15,8 +15,9 @@ inEachBrowser((t) => {
       assert.ok((await dishNames(s.page)).every((name) => name.endsWith('day 2')), 'not the second day\'s dishes');
       assert.equal(await s.page.evaluate(() => window.samePage), true, 'the page was loaded again');
       assert.equal(await s.page.evaluate(() => document.body.dataset.saved), undefined, 'shown as unchecked');
-      // The server's answer from opening the site (under a minute ago) will do: nothing is asked.
-      assert.deepEqual(await t.site.log(), []);
+      // The server's answer from opening the site (under a minute ago) will do: nothing is
+      // downloaded. (/api/days is asked every 10 s anyway, see the connection in app.js.)
+      assert.deepEqual((await t.site.log()).filter((r) => r !== '/api/days'), []);
 
       // Reopened, the worker asks the server which days changed, and downloads none.
       const page = await s.reopen();
