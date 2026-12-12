@@ -1,12 +1,13 @@
 {
   "name": "mensaplan-browser-tests",
   "private": true,
-  "description": "Browser tests of the site's JavaScript (app.js, sw.js), see README.md here.",
+  "description": "Browser tests of the site's JavaScript (app.js, sw.js) in Chrome and WebKit, see the README.",
   "type": "module",
   "scripts": {
-    "test": "node --test --test-concurrency=1 \"tests/*.test.mjs\""
+    "test": "node --test --test-concurrency=1 \"tests/*.test.mjs\"",
+    "install-webkit": "playwright-core install webkit"
   },
   "devDependencies": {
-    "puppeteer-core": "25.19.0"
+    "playwright-core": "1.65.1"
   }
 }

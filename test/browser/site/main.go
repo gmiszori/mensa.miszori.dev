@@ -5,6 +5,9 @@
 //
 //	go run ./test/browser/site -addr 127.0.0.1:18090
 //
+// Photos are sent with Cache-Control: no-store, so the browser keeps no copy of its own: the
+// tests see only what the offline worker saved.
+//
 // It prints "ready <address>" once it listens. Besides the site, it answers a few addresses
 // the tests use to change things:
 //
@@ -219,7 +222,31 @@ func (c *controls) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		<-r.Context().Done()
 		return
 	}
+	if strings.HasPrefix(r.URL.Path, "/photos/") {
+		w = &noStore{ResponseWriter: w}
+	}
 	c.site.ServeHTTP(w, r)
+}
+
+// noStore sends a response with Cache-Control: no-store, whatever the handler set.
+type noStore struct {
+	http.ResponseWriter
+	wrote bool
+}
+
+func (w *noStore) WriteHeader(code int) {
+	if !w.wrote {
+		w.wrote = true
+		w.Header().Set("Cache-Control", "no-store")
+	}
+	w.ResponseWriter.WriteHeader(code)
+}
+
+func (w *noStore) Write(b []byte) (int, error) {
+	if !w.wrote {
+		w.WriteHeader(http.StatusOK)
+	}
+	return w.ResponseWriter.Write(b)
 }
 
 // change renames the first lunch and dinner dish of a day's first canteen, so the day's page

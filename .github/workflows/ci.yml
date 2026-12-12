@@ -37,5 +37,7 @@ jobs:
           cache-dependency-path: test/browser/package-lock.json
       - run: npm ci
         working-directory: test/browser
+      - run: npx playwright-core install --with-deps webkit
+        working-directory: test/browser
       - run: npm test
         working-directory: test/browser

@@ -90,14 +90,18 @@ go test ./...
 ```
 
 The browser tests check the page's JavaScript (switching days, the offline copies, the layout)
-in headless Chrome, against a test site with made-up menus (`test/browser/site`). They need
-Node.js and Chrome or another Chromium browser:
+in headless Chrome and in WebKit, Safari's engine, against a test site with made-up menus
+(`test/browser/site`). They need Node.js, Chrome or another Chromium browser, and Playwright's
+WebKit build:
 
 ```bash
 cd test/browser
 npm ci
+npm run install-webkit   # once (on Linux, add --with-deps for the libraries it needs)
 npm test   # CHROME_PATH=/path/to/chrome npm test, if Chrome isn't at /usr/bin/google-chrome
 ```
+
+`BROWSERS=chromium npm test` or `BROWSERS=webkit npm test` runs them in one browser only.
 
 ## How it works
 
@@ -136,7 +140,7 @@ Browser ─► proxy ─► Caddy (HTTPS) ─► Mensaplan Zürich ◄───�
 | `internal/refresh/` | Runs both sources on a timer and writes into the store. |
 | `internal/photos/` | Downloads, resizes and caches dish photos. It serves only photos of dishes on the menus. |
 | `internal/web/` | The web server: routes, all texts in English and German, the page template, and `static/` (CSS, JavaScript, fonts). |
-| `test/browser/` | Browser tests of `app.js` and `sw.js`, with Puppeteer, and the test site they run against. |
+| `test/browser/` | Browser tests of `app.js` and `sw.js` in Chrome and WebKit, with Playwright, and the test site they run against. |
 | `docs/` | The demo GIF, and `og-image.html`, the source of the image shown when a link to the site is shared. |
 
 Routes: `/` is the page (`?day=YYYY-MM-DD&meal=lunch|dinner`).
