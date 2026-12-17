@@ -32,11 +32,12 @@ What protects the site, its server and its visitors. To report a vulnerability, 
   audience, issuer and expiry, against the team's published keys), so a request that gets
   around Cloudflare is still refused. Without Access configured, the page doesn't exist. It is
   never cached and asks search engines not to index it.
-- **Limited admin buttons.** All that `/admin` can do is fetch menus and failed photos again, only
+- **Limited admin buttons.** All that `/admin` can fetch is menus and failed photos, only
   from the known sources. The buttons need the same login and work only from the page itself, so
   another website can't press them. One refresh runs at a time, and after everything was fetched
   three times in a row, the next is possible about every 3 minutes, so even a stolen login can't
-  flood the sources. Requests without a login are logged at most once a minute.
+  flood the sources. The only other button marks warnings and errors as seen. Requests without a
+  login are logged at most once a minute.
 - **No accounts, no personal data.** Nothing on the server can be changed from outside:
   refreshes run on the timer, when started on the admin page, or once when a photo on the menus
   turns out to be deleted at its source. Responses from the sources are size-limited. The logs leave

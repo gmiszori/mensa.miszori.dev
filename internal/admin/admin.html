@@ -71,6 +71,7 @@
   </ul>
   {{if .Empty}}<p class="notice-line"><span class="status warn">Empty for 3 refreshes in a row</span> <span class="muted">check their URLs: {{range $i, $e := .Empty}}{{if $i}}, {{end}}{{$e}}{{end}}</span></p>{{end}}
   {{if .Failing}}<p class="notice-line"><span class="status closed">Failing</span> <span class="muted">{{range $i, $t := .Failing}}{{if $i}}, {{end}}{{$t.Name}}{{end}}: <a href="#h-fetch">fetch again</a></span></p>{{end}}
+  {{if .Unseen.Text}}<p class="notice-line ack" data-until="{{.Unseen.Until}}"><span class="status {{.Unseen.Status}}">Not acknowledged</span> <span class="muted">{{.Unseen.Text}}</span> <button class="btn" type="button" data-do="ack">Acknowledge</button></p>{{end}}
   <div class="tiles">
     {{- range .Tiles}}
     <div class="tile">
@@ -93,7 +94,7 @@
     <thead><tr><th scope="col">Time</th><th scope="col">Level</th><th scope="col">Message</th></tr></thead>
     <tbody>
     {{- range .Logs}}
-      <tr><td class="num">{{.Time}}</td><td><span class="status {{.Status}}">{{.Level}}</span></td><td class="wrap">{{if .Entries}}<details class="log-group" data-id="{{.ID}}"><summary>{{.Message}} <strong>{{len .Entries}}×</strong>{{if .Summary}} <span class="muted">{{.Summary}}</span>{{end}}</summary><ul class="mono muted">{{range .Entries}}<li>{{.Time}} {{.Attrs}}</li>{{end}}</ul></details>{{else}}{{.Message}}{{if .Attrs}} <span class="mono muted">{{.Attrs}}</span>{{end}}{{end}}</td></tr>
+      <tr{{if .Acked}} class="acked"{{end}}><td class="num">{{.Time}}</td><td><span class="status {{.Status}}">{{.Level}}</span>{{if .Acked}}<span class="sr-only"> (acknowledged)</span>{{end}}</td><td class="wrap">{{if .Entries}}<details class="log-group" data-id="{{.ID}}"><summary>{{.Message}} <strong>{{len .Entries}}×</strong>{{if .Summary}} <span class="muted">{{.Summary}}</span>{{end}}</summary><ul class="mono muted">{{range .Entries}}<li>{{.Time}} {{.Attrs}}</li>{{end}}</ul></details>{{else}}{{.Message}}{{if .Attrs}} <span class="mono muted">{{.Attrs}}</span>{{end}}{{end}}</td></tr>
     {{- end}}
     </tbody>
   </table>
