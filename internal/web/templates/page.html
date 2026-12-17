@@ -168,7 +168,7 @@
             <template class="detail"><dl class="dish-detail">
               <dt>{{call $.B "allergens"}}</dt><dd>{{if .AllergenIDs}}{{.Allergens}}{{else}}{{call $.B "noAllergens"}}{{end}}</dd>
               <dd class="actions">
-                {{- if .Nutrition}}<button class="link" type="button" data-nutrition-toggle aria-expanded="false"><span class="when-closed">{{call $.B "allValues"}}</span><span class="when-open">{{call $.B "hideValues"}}</span></button>
+                {{- if .Nutrition}}<button class="link" type="button" data-nutrition-toggle aria-expanded="false"><span class="when-closed"><span class="more">{{call $.B "allValues"}}</span><span class="only">{{call $.B "nutrition"}}</span></span><span class="when-open">{{call $.B "hideValues"}}</span></button>
                 {{- else}}<span class="no-nutrition">{{call $.B "noNutrition"}}</span>{{end -}}
                 <button class="link" type="button" data-star aria-pressed="false"><span class="star-off">☆ {{call $.B "star"}}</span><span class="star-on">★ {{call $.B "starred"}}</span></button></dd>
             </dl></template>
@@ -181,9 +181,10 @@
     {{end}}
   </div>
   <!-- app.js fills a copy of these into a dish: the summary when it opens, the list of all
-       values when its "All values" button is tapped. -->
+       values when its "All values" button is tapped. With the "Hide nutrition" setting on, the
+       summary doesn't show, so the list says itself what its values are per. -->
   <template id="nutrition-summary">
-    <dt>{{call .B "nutrition"}} · {{call .B "per100g"}}<span data-portion> ({{call .B "portion"}} <span data-grams></span>)</span></dt>
+    <dt class="macros-title">{{call .B "nutrition"}} · {{call .B "per100g"}}<span data-portion> ({{call .B "portion"}} <span data-grams></span>)</span></dt>
     <dd class="macros">
       <div data-key="energy"><b></b><span>kcal</span></div>
       <div data-key="carbohydrates"><b></b><span>{{call .B "carbs"}}</span></div>
@@ -194,6 +195,7 @@
   <template id="nutrition-list">
     <dd class="nutrition-wrap" hidden>
       <dl class="nutrition">
+        <div class="basis"><dt>{{call .B "per100g"}}<span data-portion> ({{call .B "portion"}} <span data-grams></span>)</span></dt></div>
         <div data-key="energy"><dt>{{call .B "energy"}}</dt><dd></dd></div>
         <div data-key="fat"><dt>{{call .B "fat"}}</dt><dd></dd></div>
         <div data-key="saturates" class="sub"><dt>{{call .B "saturates"}}</dt><dd></dd></div>
@@ -327,6 +329,12 @@
         <div class="setting-head">
           <h4 id="set-openAll">{{call .B "setOpenAll"}}</h4>
           <button class="switch" type="button" role="switch" aria-checked="false" aria-labelledby="set-openAll" data-setting="openAll"></button>
+        </div>
+      </div>
+      <div class="setting">
+        <div class="setting-head">
+          <h4 id="set-hideNutrition">{{call .B "setNoNutrition"}}</h4>
+          <button class="switch" type="button" role="switch" aria-checked="false" aria-labelledby="set-hideNutrition" data-setting="hideNutrition"></button>
         </div>
       </div>
       <div class="setting">

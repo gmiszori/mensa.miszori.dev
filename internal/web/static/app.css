@@ -389,7 +389,14 @@ details.expanded .dish-row.has-photo { grid-template-columns: 1fr auto; }
 .nutrition dt { color: var(--text); font-size: inherit; font-weight: 400; }
 .nutrition dd { color: var(--text); white-space: nowrap; }
 .nutrition .sub dt { padding-left: 12px; color: var(--text-sub); }
-/* The button says "All values" or "Hide values". */
+/* What the values are per: said by the summary above, unless the "Hide nutrition" setting hides
+   it (boot.js sets html[data-hide-nutrition] before anything is drawn). */
+.nutrition .basis dt { color: var(--text-sub); }
+html:not([data-hide-nutrition]) .nutrition .basis,
+html[data-hide-nutrition] :is(.macros-title, .macros) { display: none; }
+/* The button says "All values" ("Nutrition" with that setting on) or "Hide values". */
+html:not([data-hide-nutrition]) [data-nutrition-toggle] .only,
+html[data-hide-nutrition] [data-nutrition-toggle] .more,
 [data-nutrition-toggle][aria-expanded='true'] .when-closed,
 [data-nutrition-toggle]:not([aria-expanded='true']) .when-open { display: none; }
 [data-star][aria-pressed='true'] .star-off, [data-star]:not([aria-pressed='true']) .star-on { display: none; }

@@ -32,6 +32,8 @@
   if (settings.search === true) root.dataset.search = '';
   // So does the footer, unless the visitor removed it.
   if (settings.noFooter === true) root.dataset.noFooter = '';
+  // And an opened dish's nutrition values, unless the visitor hides them.
+  if (settings.hideNutrition === true) root.dataset.hideNutrition = '';
   // The menus stay hidden until app.js has laid them out and the photos on the first screen are
   // there (see photosSettled); placeholders show if that takes long enough to notice. In case
   // app.js never runs, the menus show after 4 seconds anyway.

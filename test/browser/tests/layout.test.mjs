@@ -121,6 +121,67 @@ inEachBrowser((t) => {
     }
   });
 
+  test('"Hide nutrition" leaves an opened dish its values behind a button; off, they show as before', async () => {
+    const s = await openSite(t);
+    // What an opened dish with nutrition values shows of them.
+    const shown = () => s.page.evaluate(() => {
+      const details = document.querySelector('.dish[data-nutrition] details[open]');
+      const visible = (selector) => [...details.querySelectorAll(selector)].some((el) => el.checkVisibility());
+      return {
+        summary: visible('.macros') || visible('.macros-title'),
+        list: visible('.nutrition'),
+        basis: visible('.nutrition .basis'),
+        button: details.querySelector('[data-nutrition-toggle]').innerText.trim(),
+      };
+    });
+    const openDish = async () => {
+      await s.page.evaluate(() => [...document.querySelectorAll('.dish[data-nutrition] .dish-row')].find((row) => row.offsetParent).click());
+      await s.page.waitForFunction(() => {
+        const details = document.querySelector('.dish[data-nutrition] details[open]');
+        return details && !details.getAttribute('style');
+      });
+    };
+    const tap = async (open) => {
+      await s.page.evaluate(() => document.querySelector('details[open] [data-nutrition-toggle]').click());
+      await s.page.waitForFunction((open) => {
+        const wrap = document.querySelector('details[open] .nutrition-wrap');
+        return wrap.getAnimations().length === 0 && wrap.hidden === !open;
+      }, open);
+    };
+    try {
+      // Off by default: the summary shows, and the button opens the list of all values.
+      assert.equal(await s.page.getAttribute('[data-setting="hideNutrition"]', 'aria-checked'), 'false');
+      await openDish();
+      const before = await shown();
+      assert.deepEqual({ ...before, button: '' }, { summary: true, list: false, basis: false, button: '' });
+      assert.match(before.button, /^(All values|Alle Werte)$/);
+      await tap(true);
+      assert.deepEqual({ ...await shown(), button: '' }, { summary: true, list: true, basis: false, button: '' });
+      await tap(false);
+
+      // Turned on, it applies to the open dish at once, and after a reload.
+      await s.page.evaluate(() => document.querySelector('[data-setting="hideNutrition"]').click());
+      for (const reload of [false, true]) {
+        if (reload) {
+          await s.page.reload();
+          await openDish();
+        }
+        const hidden = await shown();
+        assert.deepEqual({ ...hidden, button: '' }, { summary: false, list: false, basis: false, button: '' });
+        assert.match(hidden.button, /^(Nutrition|Nährwerte)$/);
+        await tap(true);
+        const all = await shown();
+        assert.deepEqual({ ...all, button: '' }, { summary: false, list: true, basis: true, button: '' });
+        assert.match(all.button, /^(Hide values|Werte ausblenden)$/);
+        await tap(false);
+        assert.equal((await shown()).list, false);
+      }
+      assert.deepEqual(s.errors, []);
+    } finally {
+      await s.close();
+    }
+  });
+
   // Opening a dish while one below it is open: the one below starts closing where it is, its
   // large photo, name and details where they were, and only then moves down as the upper one
   // grows.

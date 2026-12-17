@@ -241,7 +241,7 @@ func recordRuns(mon *monitor.Monitor, cat *catalog.Catalog) {
 }
 
 // fill puts Days days of menus into the store: four canteens, each with three dishes for
-// lunch and two for dinner, most of them with a photo.
+// lunch and two for dinner, most of them with a photo and some with nutrition values.
 func fill(store *menu.Store, cat *catalog.Catalog, zone *time.Location, photoSource string) {
 	today := time.Now().In(zone)
 	from := today.Format(time.DateOnly)
@@ -260,6 +260,11 @@ func fill(store *menu.Store, cat *catalog.Catalog, zone *time.Location, photoSou
 				}
 				if n < 2 { // the third dish of a meal has no photo
 					dish.Photo = photoSource + "/" + strconv.Itoa(c) + "/" + date + "/" + meal + strconv.Itoa(n) + ".jpg"
+				}
+				if n == 1 { // the second has nutrition values, for a portion of 350 g
+					dish.Nutrition = &menu.Nutrition{PortionGrams: 350, Per100g: menu.Nutrients{
+						"energy": 130, "fat": 4.5, "saturates": 1.2, "carbohydrates": 15, "sugars": 2.1, "fibre": 2.4, "protein": 6, "salt": 0.9,
+					}}
 				}
 				return dish
 			}

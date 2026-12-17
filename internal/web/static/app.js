@@ -894,14 +894,21 @@
   const KJ_PER_KCAL = 4.184;
   const published = (v) => v !== undefined && v !== '-';
 
-  // The summary: the four values most people look for.
+  // The portion's weight, after "per 100 g", if the canteen publishes it.
+  function showPortion(el, dish) {
+    if (dish.dataset.portionG) el.querySelector('[data-grams]').textContent = `${dish.dataset.portionG} g`;
+    else el.querySelector('[data-portion]').remove();
+  }
+
+  // The summary: the four values most people look for. With the "Hide nutrition" setting on it
+  // is hidden (html[data-hide-nutrition] in app.css), and only the list of all values shows,
+  // once its button is tapped.
   function addSummary(details) {
     const dish = details.closest('.dish');
     if (!dish.dataset.nutrition || details.querySelector('.macros')) return;
     const summary = document.getElementById('nutrition-summary').content.cloneNode(true);
     const values = dish.dataset.nutrition.split(' ');
-    if (dish.dataset.portionG) summary.querySelector('[data-grams]').textContent = `${dish.dataset.portionG} g`;
-    else summary.querySelector('[data-portion]').remove();
+    showPortion(summary, dish);
     for (const item of summary.querySelectorAll('[data-key]')) {
       const v = values[NUTRIENTS.indexOf(item.dataset.key)];
       item.querySelector('b').textContent = !published(v) ? '–' : item.dataset.key === 'energy' ? v : `${Number(v)} g`;
@@ -915,7 +922,9 @@
     let wrap = actions.nextElementSibling;
     if (wrap?.classList.contains('nutrition-wrap')) return wrap;
     wrap = document.getElementById('nutrition-list').content.firstElementChild.cloneNode(true);
-    const values = details.closest('.dish').dataset.nutrition.split(' ');
+    const dish = details.closest('.dish');
+    showPortion(wrap, dish);
+    const values = dish.dataset.nutrition.split(' ');
     NUTRIENTS.forEach((key, i) => {
       const row = wrap.querySelector(`[data-key="${key}"]`);
       const v = values[i];
@@ -1637,6 +1646,12 @@
     search: showSearch,
     noFooter: () => root.toggleAttribute('data-no-footer', settings.noFooter === true),
     openAll: () => { openAll(settings.openAll === true); lastLayout = ''; placeCards(); },
+    // Open dishes get shorter or taller, so the columns are laid out anew.
+    hideNutrition: () => {
+      root.toggleAttribute('data-hide-nutrition', settings.hideNutrition === true);
+      lastLayout = '';
+      placeCards();
+    },
   };
 
   // The search bar shows only when turned on; turning it off also ends a search.
