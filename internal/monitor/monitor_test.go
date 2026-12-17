@@ -67,9 +67,6 @@ func TestMiddleware(t *testing.T) {
 	if n := sum(b.PageTime[:]); n != 2 {
 		t.Errorf("%d page durations, want 2", n)
 	}
-	if n := sum(b.PhotoTime[:]); n != 1 {
-		t.Errorf("%d photo durations, want 1", n)
-	}
 	// The day counts visitors' requests: without the health check and the admin page.
 	if d := s.Days["2026-12-14"]; d.Requests != 7 || d.Errors != 2 {
 		t.Errorf("day totals %+v, want 7 requests, 2 errors", d)

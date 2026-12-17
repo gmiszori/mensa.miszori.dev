@@ -76,9 +76,6 @@ const (
 // and the admin page. Request counts count only these.
 func (g Group) Visitors() bool { return g != GroupHealth && g != GroupAdmin }
 
-// GroupNames are the groups' names, in Group order.
-var GroupNames = [groupCount]string{"page", "static", "photos", "api", "sw", "health", "admin", "other"}
-
 // LatencyBounds are the upper bounds, in milliseconds, of the latency histogram's buckets.
 // A last bucket counts everything slower.
 var LatencyBounds = [...]float64{5, 10, 25, 50, 100, 250, 500, 1000, 2500, 5000}
@@ -92,12 +89,10 @@ type Minute struct {
 	Requests   [groupCount]int `json:"r"`             // by Group
 	Status     [5]int          `json:"s"`             // by status class: 1xx, 2xx, 3xx, 4xx, 5xx
 	PageTime   Histogram       `json:"lp"`            // durations of page requests
-	PhotoTime  Histogram       `json:"lf"`            // durations of photo requests
 	Heap       uint64          `json:"heap,omitzero"` // bytes in live and not yet collected objects
 	Memory     uint64          `json:"mem,omitzero"`  // the container's memory, or Go's when unknown
 	CPU        float64         `json:"cpu,omitzero"`  // CPU seconds used during the minute
 	Goroutines int             `json:"g,omitzero"`
-	GCs        uint32          `json:"gc,omitzero"` // garbage collections during the minute
 }
 
 // Day is one day's totals.
@@ -207,7 +202,6 @@ type Monitor struct {
 	lastError, acked time.Time // see fileData
 
 	lastCPU float64 // CPU seconds used up to the last sample
-	lastGCs uint32  // garbage collections up to the last sample
 }
 
 // Open loads the history from path. A missing file is fine; an unreadable one is moved aside
@@ -215,7 +209,7 @@ type Monitor struct {
 func Open(path string, zone *time.Location) (*Monitor, error) {
 	m := &Monitor{path: path, zone: zone, now: time.Now, days: map[string]*Day{}}
 	m.started = m.now()
-	m.lastCPU, m.lastGCs = cpuSeconds(), gcCycles()
+	m.lastCPU = cpuSeconds()
 	raw, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return m, nil
@@ -290,11 +284,8 @@ func (m *Monitor) observe(g Group, status int, took time.Duration) {
 	if class := status/100 - 1; class >= 0 && class < len(b.Status) {
 		b.Status[class]++
 	}
-	switch g {
-	case GroupPage:
+	if g == GroupPage {
 		b.PageTime.add(took)
-	case GroupPhotos:
-		b.PhotoTime.add(took)
 	}
 	d := m.day(now)
 	if g.Visitors() {
@@ -337,14 +328,13 @@ func (m *Monitor) Sample() {
 	if memory == 0 {
 		memory = total
 	}
-	cpu, gcs := cpuSeconds(), gcCycles()
+	cpu := cpuSeconds()
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	b := m.minute(m.now())
 	b.Heap, b.Memory, b.Goroutines = heap, memory, goroutines
 	b.CPU = max(cpu-m.lastCPU, 0)
-	b.GCs = gcs - m.lastGCs
-	m.lastCPU, m.lastGCs = cpu, gcs
+	m.lastCPU = cpu
 }
 
 // RecordRun keeps a finished menu refresh. One of only some canteens doesn't count in the day's
@@ -468,9 +458,7 @@ func (m *Monitor) Save() error {
 	m.mu.Lock()
 	m.prune()
 	data := fileData{Version: fileVersion, Days: m.days, Runs: m.runs, LastError: m.lastError, Acked: m.acked}
-	for _, b := range m.ordered() {
-		data.Minutes = append(data.Minutes, b)
-	}
+	data.Minutes = m.ordered()
 	raw, err := json.Marshal(data)
 	m.mu.Unlock()
 	if err != nil {

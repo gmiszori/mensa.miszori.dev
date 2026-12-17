@@ -93,7 +93,7 @@
 <div class="today-dock">
   <button class="when-button today-button" type="button" id="back-today" tabindex="-1"><svg><use href="#i-back"/></svg><span>{{call .B "backToday"}}</span></button>
 </div>
-<div class="when-dock" id="when-dock">
+<div class="when-dock">
   <div class="when">
     <button class="when-button" type="button" id="when" aria-expanded="false" aria-controls="when-panel" aria-label="{{call .T "day"}}, {{call .T "meal"}}" data-i18n="aria-label:dayMeal">
       <svg><use href="#i-calendar"/></svg><span><span id="when-day">{{.DayLabel}}</span> · <span data-meal-label="lunch"{{if eq .Meal "dinner"}} hidden{{end}}>{{call .B "lunch"}}</span><span data-meal-label="dinner"{{if ne .Meal "dinner"}} hidden{{end}}>{{call .B "dinner"}}</span></span>

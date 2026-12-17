@@ -36,12 +36,11 @@ type Dish struct {
 	Nutrition   *Nutrition `json:"nutrition,omitempty"` // nil if the source published none
 }
 
-// Nutrition is what a dish contains per 100 g and, when the source knows the portion's
-// weight, in the whole portion.
+// Nutrition is what a dish contains per 100 g, and the portion's weight, 0 when the source
+// doesn't know it.
 type Nutrition struct {
 	Per100g      Nutrients `json:"per100g"`
 	PortionGrams float64   `json:"portionGrams,omitempty"`
-	Portion      Nutrients `json:"portion,omitempty"`
 }
 
 // Nutrients maps a nutrient (one of NutrientKeys) to its amount: energy in kcal, the others

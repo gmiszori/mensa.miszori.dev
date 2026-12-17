@@ -24,21 +24,21 @@ func TestWeekAndPrices(t *testing.T) {
 		name, week, monday string
 		first              string // the first dish on Monday
 		// A detail page for a later day, with its prices and nutrition values.
-		detail               string
-		prices               menu.Prices
-		grams, kcal, kcal100 float64
-		detailPhoto          bool
+		detail         string
+		prices         menu.Prices
+		grams, kcal100 float64
+		detailPhoto    bool
 		// The same kind of page on the day itself, after the canteen uploaded a photo.
 		withPhoto string
 	}{
 		{name: "old format", week: "week-2026-10.html", monday: "2026-10-26", first: "Nasi Goreng",
 			detail: "detail-2026-10.html", prices: menu.Prices{Student: 9, Staff: 11, External: 15},
-			grams: 487, kcal: 737, kcal100: 151,
+			grams: 487, kcal100: 151,
 			withPhoto: "detail-with-photo-2026-10.html"},
 		{name: "new format", week: "week-2026-12.html", monday: "2026-12-07", first: "Gemüse Eintopf",
 			// Next week's dish already has the photo from the last time it was served.
 			detail: "detail-next-week-2026-12.html", prices: menu.Prices{Student: 6.1, Staff: 9, External: 13},
-			grams: 755, kcal: 652, kcal100: 86, detailPhoto: true,
+			grams: 755, kcal100: 86, detailPhoto: true,
 			withPhoto: "detail-today-2026-12.html"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -96,8 +96,8 @@ func TestWeekAndPrices(t *testing.T) {
 			if n := detail.Nutrition; n == nil {
 				t.Error("nutrition missing")
 			} else {
-				if n.PortionGrams != c.grams || math.Round(n.Portion["energy"]) != c.kcal || math.Round(n.Per100g["energy"]) != c.kcal100 {
-					t.Errorf("energy: %v kcal per 100 g, %v kcal in %v g", n.Per100g["energy"], n.Portion["energy"], n.PortionGrams)
+				if n.PortionGrams != c.grams || math.Round(n.Per100g["energy"]) != c.kcal100 {
+					t.Errorf("energy: %v kcal per 100 g, portion of %v g", n.Per100g["energy"], n.PortionGrams)
 				}
 				for _, key := range menu.NutrientKeys {
 					if _, ok := n.Per100g[key]; !ok {

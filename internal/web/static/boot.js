@@ -5,7 +5,7 @@
 // them. app.js applies the rest of them (filters, prices, favourites, starred dishes) and then
 // shows the menus. Until then they are hidden; placeholder cards show in their place only once
 // the wait is long enough to notice. If app.js does not get that far, the menus appear after
-// 3 seconds anyway.
+// 4 seconds anyway.
 (() => {
   'use strict';
   const root = document.documentElement;
