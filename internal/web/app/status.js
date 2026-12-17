@@ -10,7 +10,11 @@ function refreshStatus() {
     label.hidden = false;
     label.className = `status ${closes ? 'open' : 'closed'}`;
     setText(label, closes ? 'open' : 'closed');
-    if (closes) label.append(` · ${mode() ? 'TTL ' : ''}${timeLeft(closes)}`);
+    if (closes) {
+      const left = minutesLeft(closes);
+      label.dataset.minutes = left; // as shown, see the way into the Informatiker mode
+      label.append(` · ${mode() ? 'TTL ' : ''}${timeLeft(left)}`);
+    }
   }
   if (settings.open === true) apply();
 }

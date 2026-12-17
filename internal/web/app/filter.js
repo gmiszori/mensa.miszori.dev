@@ -99,10 +99,12 @@ function isOpen(hours) {
   return closingTime(hours) !== '';
 }
 
-// timeLeft formats the time until a clock time as "1h 20" or "45 min".
-function timeLeft(to) {
+// minutesLeft is the time until a clock time, and timeLeft writes it as "1h 20" or "45 min".
+function minutesLeft(to) {
   const minutes = (clock) => { const [h, m] = clock.split(':'); return +h * 60 + +m; };
-  const left = minutes(to) - minutes(zurichClock());
+  return minutes(to) - minutes(zurichClock());
+}
+function timeLeft(left) {
   return left < 60 ? `${left} min` : `${Math.floor(left / 60)}h ${String(left % 60).padStart(2, '0')}`;
 }
 
