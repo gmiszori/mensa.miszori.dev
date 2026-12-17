@@ -27,16 +27,6 @@ func runtimeStats() (heap, total uint64, goroutines int) {
 	return value(samples[0]), value(samples[1]), int(value(samples[2]))
 }
 
-// gcCycles returns how many garbage collections have run since the program started.
-func gcCycles() uint32 {
-	s := []metrics.Sample{{Name: "/gc/cycles/total:gc-cycles"}}
-	metrics.Read(s)
-	if s[0].Value.Kind() != metrics.KindUint64 {
-		return 0
-	}
-	return uint32(s[0].Value.Uint64())
-}
-
 // cpuSeconds returns the CPU time the process has used, in user and system mode.
 func cpuSeconds() float64 {
 	var u syscall.Rusage

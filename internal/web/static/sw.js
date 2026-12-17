@@ -28,7 +28,7 @@
 const HOUR = 60 * 60 * 1000;
 const PAGES = 'mp-pages';
 const PHOTOS = 'mp-photos';
-const STATIC_PREFIX = 'mp-static-'; // + the static files' version, see staticVersion in server.go
+const STATIC_PREFIX = 'mp-static-'; // + the static files' version, see staticVersion in static.go
 
 // Every download this worker makes for saving gets SAVE_WAIT at most, and is read to the end
 // before it goes into a cache (see download). In flight mode, iPhones don't fail a request but
@@ -187,6 +187,12 @@ self.addEventListener('message', (e) => {
     e.waitUntil(savedDays().then((days) => e.ports[0]?.postMessage(days)));
     return;
   }
+  // What the saved days serve (see askDayMenus in app.js), but for those it knows already: menus
+  // has the time each of them was saved.
+  if (e.data?.menus && typeof e.data.menus === 'object') {
+    e.waitUntil(newerMenus(e.data.menus).then((menus) => e.ports[0]?.postMessage(menus)));
+    return;
+  }
   const days = e.data?.save;
   if (!Array.isArray(days) || !days.every(isDay)) return;
   const version = /^[0-9a-f]+$/.test(e.data.version) ? e.data.version : undefined;
@@ -277,7 +283,7 @@ async function refreshPage(day) {
 
 // menusChanged says whether a newer copy of a page shows other menus than the copy shown: a
 // changed dish, a photo that came later, other days in the picker (see menusHash in
-// server.go). A newer version of the site alone (a deploy) doesn't count: app.js would have to
+// hashes.go). A newer version of the site alone (a deploy) doesn't count: app.js would have to
 // load the page again, just as it opened. The copy shown stays, and the newer one, saved now,
 // opens on the next start. Copies saved before pages had data-menus are compared by content.
 const menusOf = (html) => html.match(/<body[^>]*?\sdata-menus="([0-9a-f]+)"/)?.[1];
@@ -309,7 +315,7 @@ async function savePhoto(photos, url) {
 }
 
 // The version of the static files a page uses: the ?v= of its links, see staticVersion in
-// server.go.
+// static.go.
 const versionOf = (html) => html.match(/\/static\/app\.js\?v=([0-9a-f]+)/)?.[1];
 
 // pageVersions maps each saved day to the version of the static files its page uses and when
@@ -341,6 +347,44 @@ async function pageInfo(url, page) {
   return info;
 }
 
+async function newerMenus(known) {
+  const pages = await caches.open(PAGES);
+  const menus = {};
+  for (const day of await savedDays()) {
+    const page = await pages.match(pageURL(day));
+    const saved = page?.headers.get('x-saved');
+    if (page && saved !== known[day]) menus[day] = { saved, canteens: menusIn(await page.text()) };
+  }
+  return menus;
+}
+
+// menusIn reads from a page what the filters look at: its canteens, each with the dishes of both
+// meals. A service worker has no HTML parser, but these pages are all built by page.html, where
+// html/template escapes every < > and " in a text.
+function menusIn(html) {
+  const ENTITIES = { amp: '&', lt: '<', gt: '>', '#34': '"', '#39': "'", '#43': '+' };
+  const plain = (text) => text.replace(/&(#?\w+);/g, (entity, name) => ENTITIES[name] ?? entity);
+  // The data- attributes of the tag that part starts in.
+  const data = (part) => Object.fromEntries([...part.slice(0, part.indexOf('>')).matchAll(/\sdata-([a-z-]+)="([^"]*)"/g)]
+    .map(([, name, value]) => [name, plain(value)]));
+  const after = (part, tag) => part.split(tag).slice(1);
+  return after(html, '<section class="canteen"').map((card) => {
+    const { campus, name, hours } = data(card);
+    const canteen = { campus, name, hours, lunch: [], dinner: [] };
+    for (const list of after(card, '<ul class="dishes"')) {
+      canteen[data(list).meal] = after(list, '<li class="dish"').map((dish) => {
+        const of = data(dish);
+        const description = dish.match(/<span class="dish-desc">([\s\S]*?)<\/span>\s*<\/summary>/)?.[1] || '';
+        return {
+          diet: of.diet, allergens: of.allergens, student: of.student, staff: of.staff, external: of.external,
+          byWeight: of['by-weight'], text: `${of.name} ${of['name-de'] || ''} ${plain(description.replace(/<[^>]*>/g, ' '))}`,
+        };
+      });
+    }
+    return canteen;
+  });
+}
+
 // saveStatic saves the CSS, JavaScript, icons and fonts the page uses, once per version of
 // the static files, and says whether all of them are saved now.
 async function saveStatic(html) {
@@ -348,7 +392,7 @@ async function saveStatic(html) {
   if (!version) return false;
   const name = STATIC_PREFIX + version;
   const cache = await caches.open(name);
-  // Not the launch images (see launchImages in server.go): the page doesn't show them, and
+  // Not the launch images (see launchImages in static.go): the page doesn't show them, and
   // there are some 24.
   const urls = new Set((html.match(/\/static\/[^"'\s]+/g) || [])
     .filter((path) => !path.startsWith('/static/launch/'))

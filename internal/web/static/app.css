@@ -202,7 +202,7 @@ html[data-other-day] .today-dock { opacity: 1; visibility: visible; transform: n
 /* The picker's panel looks like the settings: the meal as a segmented control on a track, then
    the month and its weeks on a soft grey block, each day a small square. The chosen day is
    filled, today has a dot, and days without menus (or before today, or not saved while offline)
-   are greyed out. */
+   are greyed out. Days with menus of which none match the filters are half as grey. */
 .when-panel {
   position: absolute; right: 0; top: calc(100% + 8px); width: min(320px, calc(100vw - 32px));
   background: var(--sheet-bg); border: 1px solid var(--sheet-border); border-radius: var(--radius-md);
@@ -221,6 +221,8 @@ html[data-other-day] .today-dock { opacity: 1; visibility: visible; transform: n
   font-size: 0.85rem; font-weight: 600; font-variant-numeric: tabular-nums; text-decoration: none; color: var(--text);
 }
 .cal a:hover { background: var(--track); }
+/* Nothing matches the filters: --text-sub is halfway between the text and a day greyed out. */
+.cal a.unmatched { color: var(--text-sub); font-weight: 500; }
 .cal a[aria-current='page'] { background: var(--text); color: var(--bg); }
 .cal-off, .cal .past a, .cal a.unsaved { color: var(--text-sub); font-weight: 400; opacity: 0.5; pointer-events: none; }
 .cal .today a::after, .cal .today .cal-off::after {
@@ -389,7 +391,19 @@ details.expanded .dish-row.has-photo { grid-template-columns: 1fr auto; }
 .nutrition dt { color: var(--text); font-size: inherit; font-weight: 400; }
 .nutrition dd { color: var(--text); white-space: nowrap; }
 .nutrition .sub dt { padding-left: 12px; color: var(--text-sub); }
-/* The button says "All values" or "Hide values". */
+/* Two columns, per portion and per 100 g, where the portion's weight is known. */
+.nutrition.two > div { display: grid; grid-template-columns: 1fr 5.6em 5.2em; gap: 8px; }
+.nutrition.two dd { text-align: right; white-space: pre-line; }
+.nutrition.two dd:last-child { color: var(--text-sub); }
+/* What the values are per. With one column, the summary above says it, unless the "Hide
+   nutrition" setting hides that (boot.js sets html[data-hide-nutrition] before anything is
+   drawn). */
+.nutrition .basis dd { color: var(--text-sub); }
+html:not([data-hide-nutrition]) .nutrition:not(.two) .basis,
+html[data-hide-nutrition] :is(.macros-title, .macros) { display: none; }
+/* The button says "All values" ("Nutrition" with that setting on) or "Hide values". */
+html:not([data-hide-nutrition]) [data-nutrition-toggle] .only,
+html[data-hide-nutrition] [data-nutrition-toggle] .more,
 [data-nutrition-toggle][aria-expanded='true'] .when-closed,
 [data-nutrition-toggle]:not([aria-expanded='true']) .when-open { display: none; }
 [data-star][aria-pressed='true'] .star-off, [data-star]:not([aria-pressed='true']) .star-on { display: none; }
@@ -434,13 +448,16 @@ html.loading #starred-hits, html.loading #hidden-count { display: none; }
 .sk-line.short { width: 70%; height: 12px; }
 @keyframes shimmer { from { background-position: 100% 0; } to { background-position: 0 0; } }
 /* The project's footer: where the menus come from, and the endorsement "by miszori.dev". It
-   sits at the bottom of the window when the menus are shorter than it. */
-.site-footer { margin-top: auto; font-size: 14px; color: var(--text-sub); }
-/* The "Remove footer" setting (boot.js sets html[data-no-footer] before anything is drawn).
-   The page then ends with just the day picker's button's height and its distance from the
-   screen's edge, so the last dish's star (at the right of its last line) comes clear of it. */
+   sits at the bottom of the window when the menus are shorter than it.
+   The page ends with the day picker's button's height and its distance from the screen's edge
+   (--dock-room), so at the end of the page the footer stands above the floating buttons. */
+:root { --dock-room: calc(56px + env(safe-area-inset-bottom, 0px)); }
+.site-footer { margin-top: auto; padding-bottom: var(--dock-room); font-size: 14px; color: var(--text-sub); }
+/* The "Remove footer" setting (boot.js sets html[data-no-footer] before anything is drawn): the
+   same room then follows the menus, so the last dish's star (at the right of its last line)
+   comes clear of the button. */
 html[data-no-footer] .site-footer { display: none; }
-html[data-no-footer] main { padding-bottom: calc(56px + env(safe-area-inset-bottom, 0px)); }
+html[data-no-footer] main { padding-bottom: var(--dock-room); }
 .footer-inner {
   display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px 16px;
   padding-top: 18px; padding-bottom: 18px;
@@ -449,7 +466,7 @@ html[data-no-footer] main { padding-bottom: calc(56px + env(safe-area-inset-bott
 .endorse { display: inline-flex; align-items: center; gap: 8px; margin-left: auto; white-space: nowrap; }
 /* On phones the text takes more than one line, so both parts are centred, one under the other. */
 @media (max-width: 699px) {
-  .footer-inner { flex-direction: column; text-align: center; padding-bottom: 40px; }
+  .footer-inner { flex-direction: column; text-align: center; }
   .endorse { margin-left: 0; }
 }
 .endorse a { color: var(--text); font-weight: 600; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }

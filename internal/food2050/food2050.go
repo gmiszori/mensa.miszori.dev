@@ -297,7 +297,6 @@ func (s *stats) nutrition() *menu.Nutrition {
 	n := &menu.Nutrition{Per100g: menu.Nutrients{}}
 	if s.ServingWeight != nil && s.ServingWeight.Unit == "g" && s.ServingWeight.Amount > 0 {
 		n.PortionGrams = float64(s.ServingWeight.Amount)
-		n.Portion = menu.Nutrients{}
 	}
 	for key, a := range map[string]*amount{"energy": s.Energy, "fat": s.Fat, "saturates": s.SaturatedFat,
 		"carbohydrates": s.Carbohydrates, "sugars": s.Sugar, "fibre": s.Fibers, "protein": s.Protein, "salt": s.Salt} {
@@ -318,9 +317,6 @@ func (s *stats) nutrition() *menu.Nutrition {
 			continue
 		}
 		n.Per100g[key] = float64(a.Per100g) * scale
-		if n.Portion != nil {
-			n.Portion[key] = a.total() * scale
-		}
 	}
 	return n
 }

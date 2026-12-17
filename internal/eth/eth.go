@@ -450,7 +450,6 @@ func components(s string) string {
 	return strings.Join(parts, ", ")
 }
 
-// clean tidies whitespace and drops the API's "novalue" placeholder.
 // uncut repairs texts that ETH's system cut off at a length limit, such as the name
 // "Cappellacci with Vegetables and ..." (in German, the same dish is the complete
 // "Cappellacci Verdure Ricotta di Bufala"). The two languages are rarely cut both, so a cut
@@ -479,6 +478,7 @@ func ellipsis(s string) string {
 	return strings.TrimRight(strings.TrimRight(s, ".…"), " ,") + "…"
 }
 
+// clean tidies whitespace and drops the API's "novalue" placeholder.
 func clean(s string) string {
 	s = menu.CleanText(s)
 	if strings.EqualFold(s, "novalue") {

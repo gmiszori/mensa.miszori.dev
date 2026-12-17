@@ -24,21 +24,22 @@ const Version = 1
 // Fields lists every field of a report with the values it may have. A report must have
 // exactly these fields.
 var Fields = map[string][]string{
-	"app":        yesNo,                            // opened from the home screen
-	"lang":       {"en", "de"},                     // the page's language
-	"theme":      {"system", "light", "dark"},      // the theme setting
-	"price":      {"student", "staff", "external"}, // the price group
-	"diet":       {"all", "vegetarian", "vegan"},   // the diet filter
-	"allergens":  yesNo,                            // hides dishes with some allergens
-	"campuses":   yesNo,                            // shows only some campuses
-	"favourites": amount,                           // how many canteens are starred
-	"stars":      amount,                           // how many dishes are starred
-	"near":       yesNo,                            // nearest first
-	"open":       yesNo,                            // open now only
-	"budget":     yesNo,                            // has a budget limit
-	"search":     yesNo,                            // the search bar is on
-	"openAll":    yesNo,                            // expanded dishes
-	"noFooter":   yesNo,                            // footer removed
+	"app":          yesNo,                            // opened from the home screen
+	"lang":         {"en", "de"},                     // the page's language
+	"theme":        {"system", "light", "dark"},      // the theme setting
+	"price":        {"student", "staff", "external"}, // the price group
+	"diet":         {"all", "vegetarian", "vegan"},   // the diet filter
+	"allergens":    yesNo,                            // hides dishes with some allergens
+	"campuses":     yesNo,                            // shows only some campuses
+	"favourites":   amount,                           // how many canteens are starred
+	"stars":        amount,                           // how many dishes are starred
+	"near":         yesNo,                            // nearest first
+	"open":         yesNo,                            // open now only
+	"budget":       yesNo,                            // has a budget limit
+	"search":       yesNo,                            // the search bar is on
+	"openAll":      yesNo,                            // expanded dishes
+	"noFooter":     yesNo,                            // footer removed
+	"informatiker": yesNo,                            // the hidden Informatiker mode is on
 }
 
 var (

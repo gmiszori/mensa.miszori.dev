@@ -1,4 +1,4 @@
-// The admin page's charts (internal/admin/admin.js): drawn from /admin/data.json, and zoomed
+// The admin page's charts (internal/admin/app/): drawn from /admin/data.json, and zoomed
 // and scrolled together.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -115,12 +115,15 @@ inEachBrowser((t) => {
       await cells.nth(0).hover();
       assert.equal(await readout(), 'ETH (all canteens)ok');
       await cells.nth(1).hover();
-      assert.match(await readout(), / · (lunch|dinner)no dishes in any week$/);
+      assert.equal(await readout(), 'ETH portion weights230 of 242 ETH dishes');
+      assert.match(await s.page.textContent('#live-status .sources'), /Portion weights 230 of 242 ETH dishes, last read /);
       await cells.nth(2).hover();
+      assert.match(await readout(), / · (lunch|dinner)no dishes in any week$/);
+      await cells.nth(3).hover();
       assert.match(await readout(), / · (lunch|dinner)failed: 503 Service Unavailable$/);
       await s.page.locator('#h-refresh').hover();
       assert.equal(await readout(), hint);
-      await cells.nth(0).focus();
+      await cells.nth(1).focus();
       await s.page.keyboard.press('ArrowRight');
       assert.match(await readout(), /no dishes in any week$/);
       await rows.nth(0).click();
@@ -321,6 +324,10 @@ inEachBrowser((t) => {
       const fetched = menuPages.filter(({ canteen }) => canteen === failing).map(({ canteen, meal }) => `${canteen} · ${meal}`);
       assert.deepEqual(await s.page.$$eval(`${cells}.good`, (all) => all.map((c) => c.dataset.name)), fetched);
       assert.equal(await s.page.locator(`${cells}.none`).count(), 1 + menuPages.length - fetched.length); // ETH has a cell too
+
+      // ETH's button reads the portions' weights too, and its row says how that went.
+      await s.page.click('#manage button[data-target="eth"]');
+      await finished('ETH (all canteens, portion weights): ok, portion weights for 230 of 242 dishes');
 
       await s.page.click('#manage button[data-target="all"]');
       await finished('Done: nothing is failing');

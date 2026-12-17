@@ -38,7 +38,7 @@ var texts = map[string]map[string]string{
 		"hideValues":      "Hide values",
 		"carbs":           "Carbs",
 		"per100g":         "per 100 g",
-		"portion":         "portion",
+		"perPortion":      "per portion",
 		"energy":          "Energy",
 		"fat":             "Fat",
 		"saturates":       "of which saturates",
@@ -78,6 +78,7 @@ var texts = map[string]map[string]string{
 		"setTheme":        "Theme",
 		"setSearch":       "Search bar",
 		"setOpenAll":      "Expanded dishes",
+		"setNoNutrition":  "Hide nutrition",
 		"setNoFooter":     "Remove footer",
 		"setStats":        "Anonymous statistics",
 		"groupSorting":    "Sorting preferences",
@@ -136,7 +137,7 @@ var texts = map[string]map[string]string{
 		"hideValues":      "Werte ausblenden",
 		"carbs":           "Kohlenh.",
 		"per100g":         "pro 100 g",
-		"portion":         "Portion",
+		"perPortion":      "pro Portion",
 		"energy":          "Energie",
 		"fat":             "Fett",
 		"saturates":       "davon gesättigte Fettsäuren",
@@ -161,7 +162,7 @@ var texts = map[string]map[string]string{
 		"noLimit":         "Kein Limit",
 		"setOverBelow":    "Gerichte über dem Budget unten zeigen",
 		"overBudget":      "Über dem Budget",
-		"setCampuses":     "Meine Campusse",
+		"setCampuses":     "Meine Campus",
 		"setDiet":         "Ernährung",
 		"dietAll":         "Alle",
 		"setOpenNow":      "Nur jetzt geöffnete Mensen",
@@ -176,6 +177,7 @@ var texts = map[string]map[string]string{
 		"setTheme":        "Darstellung",
 		"setSearch":       "Suchleiste",
 		"setOpenAll":      "Gerichte ausklappen",
+		"setNoNutrition":  "Nährwerte ausblenden",
 		"setNoFooter":     "Fusszeile entfernen",
 		"setStats":        "Anonyme Statistik",
 		"groupSorting":    "Sortiereinstellungen",
@@ -208,7 +210,6 @@ var texts = map[string]map[string]string{
 	},
 }
 
-// translate returns the text for key in lang, formatted with args like fmt.Sprintf.
 // Modes are hidden variants of the page, which the visitor's browser switches on (see setMode in
 // app.js, and boot.js): "informatiker" is the only one. A mode changes some texts (modeTexts)
 // and shows the dish photos as ASCII art (see photos.ASCIISuffix). Like the language, it is
@@ -307,6 +308,7 @@ func translateIn(mode, lang, key string, args ...any) string {
 	return s
 }
 
+// translate returns the text for key in lang, formatted with args like fmt.Sprintf.
 func translate(lang, key string, args ...any) string {
 	s, ok := texts[lang][key]
 	if !ok {

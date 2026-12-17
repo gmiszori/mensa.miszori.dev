@@ -59,6 +59,9 @@ What protects the site, its server and its visitors. To report a vulnerability, 
   slow clients from holding connections open.
 
 Keep the server and the images up to date. ETH's API is called with the client id that ethz.ch
-itself uses. FOOD2050 is read from its website, so if the site changes, UZH menus stop updating
-while the tests still pass. Watch the logs for `FOOD2050 refresh failed` and `FOOD2050 canteen
-has no dishes`, or `/healthz` for `stale` and `empty`.
+itself uses. SV Group's website is read as the guest that it signs every visitor in as; the
+access keys for that come from the website's own scripts at start and aren't stored here. It is
+undocumented, so it may break: the log then says `reading portion weights from SV failed`, and
+only the weights of new dishes are missing. FOOD2050 is read from its website, so if the site
+changes, UZH menus stop updating while the tests still pass. Watch the logs for `FOOD2050 refresh
+failed` and `FOOD2050 canteen has no dishes`, or `/healthz` for `stale` and `empty`.

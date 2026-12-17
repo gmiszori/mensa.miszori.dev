@@ -186,6 +186,9 @@ func (f *fetcher) Fetch(only []string) error {
 		defer f.busy.Store(false)
 		run := monitor.Run{Start: time.Now(), Manual: true, Only: only, Took: 500 * time.Millisecond}
 		time.Sleep(run.Took)
+		if run.Includes(monitor.TargetETH) {
+			run.Portions = &monitor.Portions{Dishes: 242, Found: 230}
+		}
 		for _, c := range f.catalog.Canteens {
 			for _, p := range c.Food2050 {
 				if run.Includes(c.ID) {
@@ -219,11 +222,12 @@ func writeHistory(path string, zone *time.Location) error {
 
 // recordRuns records 45 refreshes for the admin page, one an hour up to now. In the latest, the
 // first menu page had no dishes and the second failed; in the one before, ETH failed with a long
-// error. All others went well.
+// error, so the portions' weights weren't read. All others went well.
 func recordRuns(mon *monitor.Monitor, cat *catalog.Catalog) {
 	const runs = 45
 	for i := range runs {
-		run := monitor.Run{Start: time.Now().Add(-time.Duration(runs-1-i) * time.Hour), Took: 30 * time.Second, DetailsFetched: 122, DetailsCached: 204}
+		run := monitor.Run{Start: time.Now().Add(-time.Duration(runs-1-i) * time.Hour), Took: 30 * time.Second, DetailsFetched: 122, DetailsCached: 204,
+			Portions: &monitor.Portions{Dishes: 242, Found: 230}}
 		for _, c := range cat.Canteens {
 			for _, p := range c.Food2050 {
 				run.Pages = append(run.Pages, monitor.Page{Canteen: c.ID, Meal: p.Meal, Result: monitor.PageOK})
@@ -234,6 +238,7 @@ func recordRuns(mon *monitor.Monitor, cat *catalog.Catalog) {
 			run.Pages[1].Result, run.Pages[1].Err = monitor.PageFailed, "503 Service Unavailable"
 		}
 		if i == runs-2 {
+			run.Portions = nil
 			run.ETH = "eth: english menus: GET https://eth.example/cookpit-pub-services/v1/weeklyrotas?client-id=test&lang=en&rs-first=0&rs-size=50&valid-after=2026-12-14: " + strings.Repeat("x", 600) + " (the end)"
 		}
 		mon.RecordRun(run)
@@ -241,7 +246,7 @@ func recordRuns(mon *monitor.Monitor, cat *catalog.Catalog) {
 }
 
 // fill puts Days days of menus into the store: four canteens, each with three dishes for
-// lunch and two for dinner, most of them with a photo.
+// lunch and two for dinner, most of them with a photo and some with nutrition values.
 func fill(store *menu.Store, cat *catalog.Catalog, zone *time.Location, photoSource string) {
 	today := time.Now().In(zone)
 	from := today.Format(time.DateOnly)
@@ -260,6 +265,14 @@ func fill(store *menu.Store, cat *catalog.Catalog, zone *time.Location, photoSou
 				}
 				if n < 2 { // the third dish of a meal has no photo
 					dish.Photo = photoSource + "/" + strconv.Itoa(c) + "/" + date + "/" + meal + strconv.Itoa(n) + ".jpg"
+				}
+				if n == 1 { // the second has nutrition values; every other canteen says the portion's weight
+					dish.Nutrition = &menu.Nutrition{Per100g: menu.Nutrients{
+						"energy": 130.4, "fat": 4.5, "saturates": 1.2, "carbohydrates": 15, "sugars": 2.1, "protein": 6, "salt": 0.9,
+					}}
+					if c%2 == 0 {
+						dish.Nutrition.PortionGrams = 350
+					}
 				}
 				return dish
 			}

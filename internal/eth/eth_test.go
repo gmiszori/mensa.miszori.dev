@@ -44,7 +44,7 @@ func TestMenus(t *testing.T) {
 		t.Errorf("prices: %+v", first.Prices)
 	}
 	// 538 kJ per 100 g, without a portion weight.
-	if n := first.Nutrition; n == nil || math.Round(n.Per100g["energy"]) != 129 || n.Per100g["salt"] != 0.99 || n.Portion != nil {
+	if n := first.Nutrition; n == nil || math.Round(n.Per100g["energy"]) != 129 || n.Per100g["salt"] != 0.99 || n.PortionGrams != 0 {
 		t.Errorf("nutrition: %+v", n)
 	}
 	if len(day.Dinner.Dishes) != 4 {

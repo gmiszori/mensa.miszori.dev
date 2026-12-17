@@ -9,13 +9,13 @@
     { "id": "basel", "name": "Basel" }
   ],
   "canteens": [
-    { "id": "polyterrasse", "name": "Mensa Polyterrasse", "campus": "zentrum", "address": "Leonhardstrasse 34, 8092 Zürich", "lat": 47.3762048, "lng": 8.5467367, "eth": 9 },
-    { "id": "archimedes", "name": "Archimedes", "campus": "zentrum", "address": "Gloriastrasse 37/39, 8092 Zürich", "lat": 47.3746941, "lng": 8.5497582, "eth": 8 },
-    { "id": "clausiusbar", "name": "Clausiusbar", "campus": "zentrum", "address": "Tannenstrasse 3, 8006 Zürich", "lat": 47.3776789, "lng": 8.5467276, "eth": 3 },
-    { "id": "dozentenfoyer", "name": "Dozentenfoyer", "campus": "zentrum", "address": "Rämistrasse 101, 8092 Zürich", "lat": 47.3764545, "lng": 8.5481666, "eth": 5 },
-    { "id": "food-and-lab", "name": "food&lab", "campus": "zentrum", "address": "Universitätsstrasse 6, 8092 Zürich", "lat": 47.378314, "lng": 8.548805, "eth": 7 },
-    { "id": "polysnack", "name": "Polysnack", "campus": "zentrum", "address": "Rämistrasse 101, 8092 Zürich", "lat": 47.3764545, "lng": 8.5481666, "eth": 10 },
-    { "id": "tannenbar", "name": "Tannenbar", "campus": "zentrum", "address": "Tannenstrasse 7, 8092 Zürich", "lat": 47.3773695, "lng": 8.5477938, "eth": 11 },
+    { "id": "polyterrasse", "name": "Mensa Polyterrasse", "campus": "zentrum", "address": "Leonhardstrasse 34, 8092 Zürich", "lat": 47.3762048, "lng": 8.5467367, "eth": 9, "sv": { "store": 42009, "lunch": 18509, "dinner": 18508 } },
+    { "id": "archimedes", "name": "Archimedes", "campus": "zentrum", "address": "Gloriastrasse 37/39, 8092 Zürich", "lat": 47.3746941, "lng": 8.5497582, "eth": 8, "sv": { "store": 42010, "lunch": 18510 } },
+    { "id": "clausiusbar", "name": "Clausiusbar", "campus": "zentrum", "address": "Tannenstrasse 3, 8006 Zürich", "lat": 47.3776789, "lng": 8.5467276, "eth": 3, "sv": { "store": 42011, "lunch": 18511 } },
+    { "id": "dozentenfoyer", "name": "Dozentenfoyer", "campus": "zentrum", "address": "Rämistrasse 101, 8092 Zürich", "lat": 47.3764545, "lng": 8.5481666, "eth": 5, "sv": { "store": 42005, "lunch": 18502 } },
+    { "id": "food-and-lab", "name": "food&lab", "campus": "zentrum", "address": "Universitätsstrasse 6, 8092 Zürich", "lat": 47.378314, "lng": 8.548805, "eth": 7, "sv": { "store": 42013, "lunch": 18513 } },
+    { "id": "polysnack", "name": "Polysnack", "campus": "zentrum", "address": "Rämistrasse 101, 8092 Zürich", "lat": 47.3764545, "lng": 8.5481666, "eth": 10, "sv": { "store": 42012, "lunch": 18512 } },
+    { "id": "tannenbar", "name": "Tannenbar", "campus": "zentrum", "address": "Tannenstrasse 7, 8092 Zürich", "lat": 47.3773695, "lng": 8.5477938, "eth": 11, "sv": { "store": 42014, "lunch": 18514 } },
 
     { "id": "uzh-untere-mensa", "name": "Untere Mensa", "campus": "zentrum", "address": "Künstlergasse 10, 8001 Zürich", "lat": 47.373997, "lng": 8.548252,
       "lunch": "11:00-14:30", "dinner": "17:00-19:00",
@@ -42,10 +42,10 @@
       "lunch": "11:30-14:00",
       "food2050": [ { "url": "https://app.food2050.ch/de/zfv/universitat-zurich~botanischer-garten/botanischer-garten/menu/week/mittagsverpflegung", "meal": "lunch" } ] },
 
-    { "id": "alumni-quattro-lounge", "name": "Alumni quattro Lounge", "campus": "hoenggerberg", "address": "Stefano-Franscini-Platz 5, 8093 Zürich", "lat": 47.4090543, "lng": 8.5067286, "eth": 14 },
-    { "id": "food-market", "name": "food market", "campus": "hoenggerberg", "address": "Joseph-von-Deschwanden-Platz 1, 8093 Zürich", "lat": 47.4075692, "lng": 8.509271, "eth": 19 },
+    { "id": "alumni-quattro-lounge", "name": "Alumni quattro Lounge", "campus": "hoenggerberg", "address": "Stefano-Franscini-Platz 5, 8093 Zürich", "lat": 47.4090543, "lng": 8.5067286, "eth": 14, "sv": { "store": 42007, "lunch": 18504, "dinner": 18657 } },
+    { "id": "food-market", "name": "food market", "campus": "hoenggerberg", "address": "Joseph-von-Deschwanden-Platz 1, 8093 Zürich", "lat": 47.4075692, "lng": 8.509271, "eth": 19, "sv": { "store": 42008, "lunch": 18505 } },
     { "id": "fusion-meal", "name": "FUSION meal", "campus": "hoenggerberg", "address": "Vladimir-Prelog-Weg 10, 8093 Zürich", "lat": 47.4076593, "lng": 8.5072024, "eth": 20 },
-    { "id": "mendokoro", "name": "Mendokoro", "campus": "hoenggerberg", "address": "Wolfgang-Pauli-Strasse 14, 8093 Zürich", "lat": 47.4083407, "lng": 8.5080154, "eth": 16 },
+    { "id": "mendokoro", "name": "Mendokoro", "campus": "hoenggerberg", "address": "Wolfgang-Pauli-Strasse 14, 8093 Zürich", "lat": 47.4083407, "lng": 8.5080154, "eth": 16, "sv": { "store": 42006, "lunch": 18503 } },
     { "id": "rice-up", "name": "Rice Up!", "campus": "hoenggerberg", "address": "Wolfgang-Pauli-Strasse 27, 8093 Zürich", "lat": 47.4103394, "lng": 8.5081269, "eth": 22 },
 
     { "id": "uzh-mensa-irchel", "name": "Mensa Irchel", "campus": "irchel", "address": "Winterthurerstrasse 190, 8057 Zürich", "lat": 47.3971646, "lng": 8.5482446,
@@ -67,7 +67,7 @@
       "lunch": "11:15-14:00",
       "food2050": [ { "url": "https://app.food2050.ch/de/zfv/universitat-zurich~tierspital-1/tierspital/menu/week/mittagsverpflegung", "meal": "lunch" } ] },
 
-    { "id": "octavo", "name": "Restaurant Octavo", "campus": "oerlikon", "address": "Binzmühlestrasse 130, 8050 Zürich", "lat": 47.415, "lng": 8.548, "eth": 23 },
+    { "id": "octavo", "name": "Restaurant Octavo", "campus": "oerlikon", "address": "Binzmühlestrasse 130, 8050 Zürich", "lat": 47.415, "lng": 8.548, "eth": 23, "sv": { "store": 42015, "lunch": 18515 } },
     { "id": "mensa-binzmuhle", "name": "Mensa Binzmühle", "campus": "oerlikon", "address": "Binzmühlestrasse 14, 8050 Zürich", "lat": 47.4128, "lng": 8.5442,
       "lunch": "11:15-14:00",
       "food2050": [ { "url": "https://app.food2050.ch/de/zfv/universitat-zurich~campus-oerlikon/mensa-binzmuhle/menu/week/mittagsverpflegung", "meal": "lunch" } ] },

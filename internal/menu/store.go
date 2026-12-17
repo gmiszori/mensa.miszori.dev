@@ -21,11 +21,12 @@ import (
 type Store struct {
 	path string
 
-	mu     sync.RWMutex
-	data   storeData
-	photos map[string]string // PhotoKey -> photo URL, for every dish in the store
-	empty  []string          // menu pages without dishes, "canteen/meal"; not saved, see SetEmpty
-	moved  string            // where Open moved an unreadable file, see Moved
+	mu      sync.RWMutex
+	data    storeData
+	photos  map[string]string // PhotoKey -> photo URL, for every dish in the store
+	empty   []string          // menu pages without dishes, "canteen/meal"; not saved, see SetEmpty
+	moved   string            // where Open moved an unreadable file, see Moved
+	changes uint64            // see Changes
 }
 
 // storeData is everything that gets written to the JSON file.
@@ -126,6 +127,7 @@ func Open(path string) (*Store, error) {
 func (s *Store) Replace(canteen, from, to string, days map[string]Day) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.changes++
 	for date := range s.data.Days {
 		if date >= from && date <= to {
 			delete(s.data.Days[date], canteen)
@@ -141,6 +143,14 @@ func (s *Store) Replace(canteen, from, to string, days map[string]Day) {
 		s.data.Days[date][canteen] = day
 		s.indexPhotos(day)
 	}
+}
+
+// Changes counts the times the menus may have changed (Replace, Prune) since the store was
+// opened: as long as it stays the same, so do On and Dates.
+func (s *Store) Changes() uint64 {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.changes
 }
 
 // indexPhotos remembers the photo URLs of a day's dishes. Keys of menus that were replaced
@@ -277,6 +287,7 @@ func (s *Store) Dates() []string {
 func (s *Store) Prune(before string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.changes++
 	for date := range s.data.Days {
 		if date < before {
 			delete(s.data.Days, date)

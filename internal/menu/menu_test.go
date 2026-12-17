@@ -1,6 +1,7 @@
 package menu
 
 import (
+	"math"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -182,5 +183,12 @@ func TestOpenUnreadableFile(t *testing.T) {
 				t.Errorf("reopening the saved file: moved %q, err %v", again.Moved(), err)
 			}
 		})
+	}
+}
+
+func TestInPortion(t *testing.T) {
+	n := &Nutrition{Per100g: Nutrients{"energy": 130.4, "salt": 0}, PortionGrams: 350}
+	if got := n.InPortion(); len(got) != 2 || math.Round(got["energy"]*10) != 4564 || got["salt"] != 0 {
+		t.Errorf("in 350 g: %v", got)
 	}
 }

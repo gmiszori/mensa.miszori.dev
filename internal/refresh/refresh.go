@@ -31,6 +31,7 @@ import (
 	"mensaplan/internal/menu"
 	"mensaplan/internal/monitor"
 	"mensaplan/internal/photos"
+	"mensaplan/internal/sv"
 )
 
 // Refresher holds everything a refresh needs.
@@ -39,6 +40,7 @@ type Refresher struct {
 	Store    *menu.Store
 	ETH      *eth.Client
 	Food2050 *food2050.Client
+	SV       *sv.Client       // optional: the weights of the portions at ETH's canteens
 	Photos   *photos.Handler  // optional: its cached photos are pruned after each refresh
 	Monitor  *monitor.Monitor // optional: gets a summary of each refresh, for the admin page
 	Zone     *time.Location   // Europe/Zurich
@@ -292,6 +294,7 @@ func (r *Refresher) refreshETH(ctx context.Context, from, to time.Time) {
 		r.run.ETH = err.Error()
 		return
 	}
+	r.addPortions(ctx, menus)
 	for _, c := range r.Catalog.Canteens {
 		if c.ETH != 0 {
 			r.Store.Replace(c.ID, from.Format(time.DateOnly), to.Format(time.DateOnly), menus[c.ETH])

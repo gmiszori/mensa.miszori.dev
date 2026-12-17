@@ -1,4 +1,5 @@
-// The hidden Informatiker mode: the way in (three taps on an open canteen's label, then "Yes"),
+// The hidden Informatiker mode: the way in (three taps on the label of a canteen open for 42 more
+// minutes, then "Yes"),
 // what it changes, and the dish photos as ASCII art the server draws.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -19,6 +20,14 @@ const firstThumbs = (page) => page.$$eval('.thumb', (imgs) => imgs
 // Today in Zurich, YYYY-MM-DD.
 const zurichToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Zurich' }).format(new Date());
 
+// Today at a time in Zurich, "HH:MM".
+function zurichAt(clock) {
+  const noon = new Date(`${zurichToday()}T12:00:00Z`);
+  const ahead = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Zurich', hour: 'numeric', hourCycle: 'h23' }).format(noon) - 12;
+  const [hours, minutes] = clock.split(':').map(Number);
+  return new Date(noon.getTime() + ((hours - 12 - ahead) * 60 + minutes) * 60000);
+}
+
 // Three taps in a row on the label of the first canteen open now.
 async function tapThrice(page) {
   const label = page.locator('.status.open').first();
@@ -26,15 +35,24 @@ async function tapThrice(page) {
 }
 
 inEachBrowser((t) => {
-  test('three taps on an open canteen\'s label ask; "No" does nothing, "Yes" turns the mode on', async () => {
+  test('three taps on the label of a canteen open for 42 more minutes ask; "No" does nothing, "Yes" turns the mode on', async () => {
     const s = await launch(t, { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, locale: 'de-CH' });
     try {
-      // Noon in Zurich (11:00 UTC is 12:00 or 13:00 there), when the test site's canteens are open.
-      await s.context.clock.setFixedTime(new Date(`${zurichToday()}T11:00:00Z`));
-      await s.page.goto(`${t.site.url}/`);
-      await s.page.waitForSelector('.status.open');
       const asked = () => s.page.evaluate(() => document.getElementById('cs-question').open);
       const modeOn = () => s.page.evaluate(() => document.documentElement.dataset.mode === 'informatiker');
+
+      // The test site's canteens close at 14:00. A minute too early or too late, or 1h 42
+      // before, nothing happens.
+      for (const [clock, left] of [['12:18', '1h 42'], ['13:17', '43 min'], ['13:19', '41 min'], ['13:18', '42 min']]) {
+        await s.context.clock.setFixedTime(zurichAt(clock));
+        await s.page.goto(`${t.site.url}/`);
+        await s.page.waitForSelector('.status.open');
+        assert.equal(await s.page.locator('.status.open').first().innerText(), `Offen · ${left}`);
+        if (left === '42 min') break;
+        await tapThrice(s.page);
+        await s.page.waitForTimeout(400);
+        assert.equal(await asked(), false, `asked with ${left} left`);
+      }
 
       // Two taps aren't enough.
       const label = s.page.locator('.status.open').first();
@@ -161,7 +179,7 @@ inEachBrowser((t) => {
       await waitFor(s.page, async () => {
         const imgs = [...document.querySelectorAll('.thumb')]
           .filter((img) => img.getBoundingClientRect().top < innerHeight && img.offsetParent);
-        return imgs.length > 0 && imgs.every((img) => /-ascii1\.png$/.test(img.getAttribute('src')) && img.complete && img.naturalWidth > 0);
+        return imgs.length > 0 && imgs.every((img) => /-ascii2\.png$/.test(img.getAttribute('src')) && img.complete && img.naturalWidth > 0);
       }, null, { timeout: 20000 });
 
       // An opened dish shows its large photo drawn so.
@@ -170,7 +188,7 @@ inEachBrowser((t) => {
         const img = document.querySelector('details[open] .photo');
         return img && !img.hidden && img.complete && img.naturalWidth > 0 && { src: img.getAttribute('src'), width: img.naturalWidth };
       }, null, { timeout: 20000 });
-      assert.match(large.src, /-ascii1-large\.png$/);
+      assert.match(large.src, /-ascii2-large\.png$/);
 
       await setMode(s.page, '');
       await s.page.reload();

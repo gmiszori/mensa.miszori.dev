@@ -31,11 +31,21 @@ inEachBrowser((t) => {
       assert.equal(report.favourites, '0');
       assert.equal(report.open, 'yes');
       assert.equal(report.app, 'no');
+      assert.equal(report.informatiker, 'no');
       assert.ok(!first.posted.some((body) => /gluten|milk|Secret/.test(body)), `a report names what was chosen: ${first.posted}`);
 
       await s.page.reload();
       await afterReport();
       assert.deepEqual((await t.site.stats()).posted, [], 'a second report on the same day');
+
+      // The next day, with the Informatiker mode on.
+      await s.page.evaluate(() => {
+        localStorage.setItem('mp', JSON.stringify({ ...JSON.parse(localStorage.getItem('mp')), mode: 'informatiker' }));
+        localStorage.removeItem('mp-stats');
+      });
+      await s.page.reload();
+      await afterReport();
+      assert.deepEqual((await t.site.stats()).counted.map((r) => r.informatiker), ['yes']);
       assert.deepEqual(s.errors, []);
     } finally {
       await s.close();

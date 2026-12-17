@@ -2,6 +2,7 @@ package photos
 
 import (
 	"bytes"
+	"context"
 	"encoding/binary"
 	"hash/crc32"
 	"image"
@@ -720,5 +721,76 @@ func TestASCII(t *testing.T) {
 		if _, err := os.Stat(filepath.Join(h.Dir, name)); (err == nil) != want {
 			t.Errorf("after pruning, %s there: %v, want %v", name, err == nil, want)
 		}
+	}
+}
+
+// DrawASCII draws the photos saved before it started, then each photo once it is downloaded, one
+// at a time, and leaves alone those drawn already or no longer on any menu.
+func TestDrawASCII(t *testing.T) {
+	source := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = jpeg.Encode(w, image.NewRGBA(image.Rect(0, 0, 1200, 800)), nil)
+	}))
+	defer source.Close()
+	dir := t.TempDir()
+	write := func(names ...string) {
+		for _, name := range names {
+			if err := os.WriteFile(filepath.Join(dir, name), []byte("before"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	write("aa11.jpg", "aa11"+LargeSuffix+".jpg")                                // not drawn yet
+	write("bb22.jpg", "bb22"+LargeSuffix+".jpg", "bb22"+ASCIISuffix+".png")     // its thumbnail is
+	write("cc33.jpg", "cc33"+LargeSuffix+".jpg", "dd44.logo", "ee55.jpg.1.tmp") // cc33: off the menus
+
+	var running, drawn atomic.Int32
+	h := &Handler{
+		Dir: dir, HTTP: source.Client(), Allowed: []string{source.URL + "/"},
+		Lookup: func(key string) (string, bool) {
+			return source.URL + "/" + key, slices.Contains([]string{"aa11", "bb22", "ff66"}, key)
+		},
+		ASCII: func(src, dst string, large bool) error {
+			if running.Add(1) > 1 {
+				t.Error("two drawings at the same time")
+			}
+			defer running.Add(-1)
+			time.Sleep(time.Millisecond)
+			drawn.Add(1)
+			return os.WriteFile(dst, []byte("drawn"), 0o644)
+		},
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan struct{})
+	go func() { h.DrawASCII(ctx); close(done) }()
+	wait := func(want int32, files ...string) {
+		t.Helper()
+		there := func(name string) bool { _, err := os.Stat(filepath.Join(dir, name)); return err == nil }
+		for end := time.Now().Add(5 * time.Second); ; time.Sleep(2 * time.Millisecond) {
+			if drawn.Load() >= want && !slices.ContainsFunc(files, func(name string) bool { return !there(name) }) {
+				break
+			}
+			if time.Now().After(end) {
+				t.Fatalf("%d drawn, want %d with %v", drawn.Load(), want, files)
+			}
+		}
+	}
+
+	wait(3, "aa11"+ASCIISuffix+".png", "aa11"+ASCIISuffix+"-large.png", "bb22"+ASCIISuffix+"-large.png")
+
+	// Downloaded while it runs, without anyone asking for the drawing.
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, photoRequest("ff66.jpg"))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("photo: status %d", rec.Code)
+	}
+	wait(5, "ff66"+ASCIISuffix+".png", "ff66"+ASCIISuffix+"-large.png")
+
+	cancel()
+	<-done
+	if n := drawn.Load(); n != 5 {
+		t.Errorf("%d drawn, want 5", n)
+	}
+	if raw, _ := os.ReadFile(filepath.Join(dir, "bb22"+ASCIISuffix+".png")); string(raw) != "before" {
+		t.Error("a photo drawn already was drawn again")
 	}
 }

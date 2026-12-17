@@ -14,6 +14,7 @@ import (
 
 	"mensaplan/internal/catalog"
 	"mensaplan/internal/menu"
+	"mensaplan/internal/script"
 )
 
 func TestPastDayRedirects(t *testing.T) {
@@ -261,6 +262,52 @@ func TestDayHashes(t *testing.T) {
 	}
 }
 
+// The hashes are kept between requests, and worked out again when the menus change (a pruned day
+// included) or the next day begins.
+func TestDayHashesKept(t *testing.T) {
+	zone, _ := time.LoadLocation("Europe/Zurich")
+	store, err := menu.Open(filepath.Join(t.TempDir(), "menus.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cat, err := catalog.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := &Server{Zone: zone, Store: store, Catalog: cat, Photos: http.NotFoundHandler(), Log: slog.Default()}
+	s.Handler()
+	now := time.Date(2026, 12, 14, 12, 0, 0, 0, zone)
+	const today, tomorrow = "2026-12-14", "2026-12-15"
+	day := func(name string) menu.Day {
+		return menu.Day{Lunch: menu.Meal{Dishes: []menu.Dish{{Name: menu.Same(name)}}}}
+	}
+	replace := func(name string) {
+		store.Replace(cat.Canteens[0].ID, today, tomorrow, map[string]menu.Day{today: day(name), tomorrow: day("Pasta")})
+	}
+	if hashes := s.currentHashes(now); len(hashes) != 0 {
+		t.Errorf("without menus: %v", hashes)
+	}
+	replace("Soup")
+	soup := s.currentHashes(now)
+	if len(soup) != 2 {
+		t.Fatalf("hashes = %v, want two", soup)
+	}
+	if allocs := testing.AllocsPerRun(10, func() { s.currentHashes(now.Add(time.Hour)) }); allocs > 5 {
+		t.Errorf("%v allocations with nothing changed: the hashes were worked out again", allocs)
+	}
+	replace("Salad")
+	if salad := s.currentHashes(now); salad[today] == soup[today] {
+		t.Error("today's hash stayed the same when its menu changed")
+	}
+	if next := s.currentHashes(now.AddDate(0, 0, 1)); len(next) != 1 || next[tomorrow] == "" {
+		t.Errorf("the next day: %v, want %s only", next, tomorrow)
+	}
+	store.Prune(tomorrow)
+	if hashes := s.currentHashes(now); hashes[today] != "" {
+		t.Errorf("after pruning today: %v", hashes)
+	}
+}
+
 // Every email address on the page is between Cloudflare's email_off comments. Otherwise
 // Cloudflare adds a script for it to the end of the page that the page waits for, and offline
 // an iPhone keeps that request waiting, so the page's own script never runs.
@@ -474,5 +521,46 @@ func TestISODates(t *testing.T) {
 	}
 	if got := isoMonthSpan(day, day.AddDate(0, 1, 0)); got != "2026-12 – 2027-01" {
 		t.Errorf("isoMonthSpan = %q", got)
+	}
+}
+
+// Browsers get the JavaScript and CSS without comments, as the same types as before, and all
+// other files as they are.
+func TestStaticFiles(t *testing.T) {
+	zone, _ := time.LoadLocation("Europe/Zurich")
+	h := (&Server{Zone: zone, Photos: http.NotFoundHandler(), Log: slog.Default()}).Handler()
+	for path, c := range map[string]struct {
+		file, kind string
+		changed    bool
+	}{
+		"/static/app.js":       {"app", "text/javascript; charset=utf-8", true},
+		"/static/boot.js":      {"static/boot.js", "text/javascript; charset=utf-8", true},
+		"/sw.js":               {"static/sw.js", "text/javascript; charset=utf-8", true},
+		"/static/app.css":      {"static/app.css", "text/css; charset=utf-8", true},
+		"/static/icon-512.png": {"static/icon-512.png", "image/png", false},
+	} {
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
+		if w.Code != http.StatusOK || w.Header().Get("Content-Type") != c.kind {
+			t.Errorf("%s: status %d, %s; want 200, %s", path, w.Code, w.Header().Get("Content-Type"), c.kind)
+		}
+		var raw []byte
+		if c.file == "app" { // joined from its parts
+			raw = script.Join(files, "app", appParts)
+		} else if raw, _ = files.ReadFile(c.file); raw == nil {
+			t.Fatalf("no %s", c.file)
+		}
+		if c.changed != (w.Body.Len() < len(raw)) || !c.changed && w.Body.String() != string(raw) {
+			t.Errorf("%s: %d bytes of %d", path, w.Body.Len(), len(raw))
+		}
+	}
+
+	for _, c := range []struct{ name, in, want string }{
+		{"a.js", "// Top.\nlet a = 1; // stays\n  // Gone.\n\n  b('//x'); /* stays */\n", "let a = 1; // stays\n\n  b('//x'); /* stays */\n"},
+		{"a.css", "/* Top,\n   two lines. */\na { b: c; /* d */ }\n/* e */ f { g: h; }\n", "a { b: c;  }\n f { g: h; }\n"},
+	} {
+		if got := string(withoutComments(c.name, []byte(c.in))); got != c.want {
+			t.Errorf("%s: %q, want %q", c.name, got, c.want)
+		}
 	}
 }

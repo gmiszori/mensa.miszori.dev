@@ -106,8 +106,11 @@ This is a great first contribution, as it needs no programming. All canteens are
 A canteen of ETH has its number (`facility-id`) in ETH's menu API:
 
 ```json
-{ "id": "polyterrasse", "name": "Mensa Polyterrasse", "campus": "zentrum", "address": "Leonhardstrasse 34, 8092 Zürich", "lat": 47.3762048, "lng": 8.5467367, "eth": 9 }
+{ "id": "polyterrasse", "name": "Mensa Polyterrasse", "campus": "zentrum", "address": "Leonhardstrasse 34, 8092 Zürich", "lat": 47.3762048, "lng": 8.5467367, "eth": 9, "sv": { "store": 42009, "lunch": 18509, "dinner": 18508 } }
 ```
+
+`sv` is only for canteens run by SV Group: their ids on [its website](https://sv-gastronomie.ch),
+where the weights of the portions come from (see `internal/sv`). Leave it out for the others.
 
 Any other canteen has its weekly menu pages on [app.food2050.ch](https://app.food2050.ch), one for
 each meal, and its usual serving times:
