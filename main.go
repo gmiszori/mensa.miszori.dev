@@ -129,7 +129,7 @@ func run(log *slog.Logger, logs *monitor.LogRing, saved *monitor.LogFiles, dataD
 		Log:         log,
 		Count:       mon.CountPhoto,
 	}
-	// The photos of the hidden Informatiker mode, drawn as ASCII art.
+	// The photos of the hidden Informatiker mode, drawn as ASCII art in the background (DrawASCII).
 	photoHandler.ASCII = ascii.Draw
 
 	// Menus are refreshed in the background; the site serves what the store has meanwhile.
@@ -138,6 +138,7 @@ func run(log *slog.Logger, logs *monitor.LogRing, saved *monitor.LogFiles, dataD
 		ETH: ethClient, Food2050: food2050.New(client), Photos: photoHandler, Monitor: mon,
 	}
 	photoHandler.Gone = refresher.PhotoGone
+	go photoHandler.DrawASCII(ctx)
 	refreshDone := make(chan struct{})
 	go func() {
 		refresher.Run(ctx)

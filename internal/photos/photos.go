@@ -59,9 +59,9 @@ const LargeSuffix = "-large3"
 
 // ASCIISuffix marks a photo drawn as ASCII art, for the page's hidden Informatiker mode:
 // /photos/<key>-ascii1.png is the thumbnail drawn so, /photos/<key>-ascii1-large.png the large
-// photo. They are drawn from the saved photos by Handler.ASCII, on the first request for each,
-// and saved next to them. Like LargeSuffix's, its number goes up whenever the drawing changes,
-// so browsers fetch the new one.
+// photo. They are drawn from the saved photos by Handler.ASCII, in the background once a photo is
+// downloaded (Handler.DrawASCII) or else on the first request, and saved next to them. Like
+// LargeSuffix's, its number goes up whenever the drawing changes, so browsers fetch the new one.
 const ASCIISuffix = "-ascii1"
 
 // oldLargeSuffixes are the names of earlier sizes, answered like LargeSuffix; their files
@@ -150,6 +150,8 @@ type Handler struct {
 
 	drawing  sync.Mutex // held while ASCII draws a photo
 	mu       sync.Mutex
+	undrawn  []string             // keys of saved photos for DrawASCII to draw
+	drawSoon chan struct{}        // tells DrawASCII that undrawn has some; nil unless it runs
 	inFlight map[string]*download // photos being downloaded right now, by key
 	failed   map[string]Failure   // the last failed download of a photo, by key
 	files    int                  // photo files on disk after the last Prune
@@ -263,24 +265,22 @@ func (h *Handler) available(w http.ResponseWriter, r *http.Request, key, path st
 	return true
 }
 
-// serveASCII answers /photos/<name>.png: a photo drawn as ASCII art (see ASCIISuffix), drawn
-// from the saved photo on the first request and saved for the next ones.
+// serveASCII answers /photos/<name>.png: a photo drawn as ASCII art (see ASCIISuffix). One that
+// DrawASCII hasn't drawn yet is drawn now, from the saved photo, and saved for the next requests.
 func (h *Handler) serveASCII(w http.ResponseWriter, r *http.Request, name string) {
 	key, large, ok := asciiKey(name)
 	if !ok || !validKey(key) || h.ASCII == nil {
 		http.NotFound(w, r)
 		return
 	}
-	path := filepath.Join(h.Dir, name+".png")
+	path := h.asciiPath(key, large)
 	if _, err := os.Stat(path); err != nil {
 		src := h.photoPath(key, large)
 		if !h.available(w, r, key, src) {
 			return
 		}
 		if err := h.draw(src, path, large); err != nil {
-			if h.Log != nil {
-				h.Log.Error("drawing photo as ASCII art failed", "key", key, "large", large, "err", err)
-			}
+			h.logDrawing(key, large, err)
 			http.Error(w, "photo unavailable", http.StatusBadGateway)
 			return
 		}
@@ -373,6 +373,9 @@ func (h *Handler) fetchOnce(url, key string) (err error) {
 		}
 		if downloaded && h.Count != nil {
 			h.Count(outcome(d.err))
+		}
+		if downloaded && d.err == nil {
+			h.drawLater(key)
 		}
 		err = d.err
 	}()
