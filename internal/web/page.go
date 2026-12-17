@@ -79,7 +79,7 @@ type dishView struct {
 	Order             int // position on the source's menu
 	// Nutrition values per 100 g for app.js, see nutrients; "" when the source published
 	// none. PortionGrams is the portion's weight and PortionNutrition the values in all of it,
-	// both "" when the weight is unknown (ETH doesn't publish it).
+	// both "" when the weight is unknown.
 	Nutrition, PortionNutrition, PortionGrams string
 }
 

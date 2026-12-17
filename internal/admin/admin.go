@@ -126,6 +126,7 @@ type view struct {
 	Uptime        string
 	Tiles         []tile
 	Sources       []source
+	Portions      portionsView
 	Empty         []string // FOOD2050 pages listed as empty by /healthz
 	Days          []dayRow
 	Runs          runsView
@@ -155,6 +156,12 @@ type source struct {
 	Stale         bool
 }
 
+// portionsView is the line about the weights of ETH's portions, below the sources.
+type portionsView struct {
+	Status string // the class of the status dot, "" if no refresh has tried to read them
+	Text   string
+}
+
 type dayRow struct {
 	Date                                                          string
 	Requests, Errors, Refreshes, RefreshFailures                  int
@@ -180,10 +187,10 @@ type runRow struct {
 	Error                      string // ETH's and FOOD2050's errors in full: the table cuts them
 	Manual                     bool   // started under Manage
 	Photo                      bool   // started for a deleted photo
-	Cells                      []cell // ETH, then each menu page: shown when the row is clicked
+	Cells                      []cell // ETH, its portions' weights, then each menu page: shown when the row is clicked
 }
 
-// cell is how ETH or one menu page did in a refresh.
+// cell is how ETH, its portions' weights or one menu page did in a refresh.
 type cell struct {
 	Name          string
 	Class, Symbol string
@@ -213,6 +220,7 @@ func (p *Page) view(refreshes int) view {
 		Uptime:        duration(now.Sub(snap.Started)),
 	}
 	v.Sources, v.Empty = p.sources(now)
+	v.Portions = p.portions(snap, now)
 	v.CanFetch, v.Targets = p.Fetcher != nil, p.targets(snap, now)
 	v.Failing = failing(v.Targets)
 	v.Tiles = p.tiles(snap, now, len(v.Failing))
@@ -274,6 +282,35 @@ func (p *Page) sources(now time.Time) ([]source, []string) {
 		out = append(out, s)
 	}
 	return out, p.Store.Empty()
+}
+
+// portions says how the latest reading of the portions' weights went. A failure is no problem
+// that Health turns red for: the menus are complete, and the weights known from before stay.
+func (p *Page) portions(snap monitor.Snapshot, now time.Time) portionsView {
+	failed := ""
+	for _, r := range slices.Backward(snap.Runs) {
+		if r.Portions == nil {
+			continue
+		}
+		at := r.Start.In(p.Zone)
+		switch {
+		case r.Portions.Err != "" && failed == "":
+			failed = r.Portions.Err
+		case r.Portions.Err == "" && failed == "":
+			return portionsView{"open", found(*r.Portions) + ", last read " + when(at, now) + " (" + duration(now.Sub(at)) + " ago)"}
+		case r.Portions.Err == "":
+			return portionsView{"warn", "not read since " + when(at, now) + ", keeping the earlier ones: " + failed}
+		}
+	}
+	if failed != "" {
+		return portionsView{"warn", "can't be read: " + failed}
+	}
+	return portionsView{}
+}
+
+// found is how many dishes have a weight, e.g. "230 of 242 ETH dishes".
+func found(p monitor.Portions) string {
+	return fmt.Sprintf("%d of %d ETH dishes", p.Found, p.Dishes)
 }
 
 // tiles are the headline numbers, all over the last 24 hours. failing is how many targets
@@ -376,6 +413,9 @@ func (p *Page) runs(snap monitor.Snapshot, page int) runsView {
 		if r.ETH != "" {
 			errs = append(errs, "ETH: "+r.ETH)
 		}
+		if r.Portions != nil && r.Portions.Err != "" {
+			errs = append(errs, "Portion weights: "+r.Portions.Err)
+		}
 		if r.Food2050 != "" {
 			errs = append(errs, "FOOD2050: "+r.Food2050)
 		}
@@ -398,7 +438,8 @@ func (p *Page) runs(snap monitor.Snapshot, page int) runsView {
 	return v
 }
 
-// cells are the results of one refresh: ETH's, then each menu page's in the catalog's order.
+// cells are the results of one refresh: ETH's, that of its portions' weights if it read them, then
+// each menu page's in the catalog's order.
 func (p *Page) cells(r monitor.Run) []cell {
 	ok := cell{Class: "good", Status: "open", Text: "ok"}
 	none := cell{Class: "none", Text: "not in this refresh"}
@@ -413,6 +454,15 @@ func (p *Page) cells(r monitor.Run) []cell {
 	}
 	eth.Name = "ETH (all canteens)"
 	cells := []cell{eth}
+	if r.Portions != nil {
+		weights := ok
+		weights.Text = found(*r.Portions)
+		if r.Portions.Err != "" {
+			weights = cell{Class: "warning", Symbol: "–", Status: "warn", Text: "failed: " + r.Portions.Err}
+		}
+		weights.Name = "ETH portion weights"
+		cells = append(cells, weights)
+	}
 	for _, c := range p.Catalog.Canteens {
 		for _, page := range c.Food2050 {
 			cl := none

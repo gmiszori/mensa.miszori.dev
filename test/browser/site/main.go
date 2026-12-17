@@ -219,11 +219,12 @@ func writeHistory(path string, zone *time.Location) error {
 
 // recordRuns records 45 refreshes for the admin page, one an hour up to now. In the latest, the
 // first menu page had no dishes and the second failed; in the one before, ETH failed with a long
-// error. All others went well.
+// error, so the portions' weights weren't read. All others went well.
 func recordRuns(mon *monitor.Monitor, cat *catalog.Catalog) {
 	const runs = 45
 	for i := range runs {
-		run := monitor.Run{Start: time.Now().Add(-time.Duration(runs-1-i) * time.Hour), Took: 30 * time.Second, DetailsFetched: 122, DetailsCached: 204}
+		run := monitor.Run{Start: time.Now().Add(-time.Duration(runs-1-i) * time.Hour), Took: 30 * time.Second, DetailsFetched: 122, DetailsCached: 204,
+			Portions: &monitor.Portions{Dishes: 242, Found: 230}}
 		for _, c := range cat.Canteens {
 			for _, p := range c.Food2050 {
 				run.Pages = append(run.Pages, monitor.Page{Canteen: c.ID, Meal: p.Meal, Result: monitor.PageOK})
@@ -234,6 +235,7 @@ func recordRuns(mon *monitor.Monitor, cat *catalog.Catalog) {
 			run.Pages[1].Result, run.Pages[1].Err = monitor.PageFailed, "503 Service Unavailable"
 		}
 		if i == runs-2 {
+			run.Portions = nil
 			run.ETH = "eth: english menus: GET https://eth.example/cookpit-pub-services/v1/weeklyrotas?client-id=test&lang=en&rs-first=0&rs-size=50&valid-after=2026-12-14: " + strings.Repeat("x", 600) + " (the end)"
 		}
 		mon.RecordRun(run)

@@ -31,6 +31,10 @@ type Canteen struct {
 	// ETH is the facility id in ETH's menu API (0 if the canteen is not run by ETH).
 	ETH int `json:"eth,omitempty"`
 
+	// SV is where SV Group, which runs most of ETH's canteens, publishes the weights of their
+	// portions (nil if it doesn't run this one).
+	SV *SVMenus `json:"sv,omitempty"`
+
 	// Food2050 lists the weekly menu pages on app.food2050.ch (used by UZH/ZFV canteens).
 	Food2050 []Food2050Page `json:"food2050,omitempty"`
 
@@ -38,6 +42,14 @@ type Canteen struct {
 	// times per day, so these are only needed for Food2050 canteens.
 	Lunch  string `json:"lunch,omitempty"`
 	Dinner string `json:"dinner,omitempty"`
+}
+
+// SVMenus are a canteen's ids on SV's website (see package sv): its own, and those of its lunch
+// and dinner menus, 0 if it has none.
+type SVMenus struct {
+	Store  int `json:"store"`
+	Lunch  int `json:"lunch,omitempty"`
+	Dinner int `json:"dinner,omitempty"`
 }
 
 // Food2050Page is one weekly menu page. Canteens with lunch and dinner have one page each.

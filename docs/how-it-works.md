@@ -4,7 +4,7 @@
                                           hourly and when canteens open
 Browser ─► proxy ─► Caddy (HTTPS) ─► Mensaplan Zürich ◄──────────── ETH menu API
                                      (Go, one binary) ◄──────────── app.food2050.ch (UZH and other ZFV canteens)
-                                            │
+                                            │         ◄──────────── sv-gastronomie.ch (weights of ETH's portions)
                                             └─ data/menus.json, data/photos/, data/monitor.json, data/logs/
 ```
 
@@ -12,6 +12,13 @@ Browser ─► proxy ─► Caddy (HTTPS) ─► Mensaplan Zürich ◄───�
    the program asks both sources for the current week and the two following ones. ETH has a
    JSON API. FOOD2050 has no API, so the program reads the data its pages embed for the
    browser. If a source is down, the menus it delivered earlier stay.
+
+   ETH has nutrition values per 100 g only. SV Group, which runs most of ETH's canteens, has the
+   portions' weights on its website, so each refresh also reads those, with one request for all
+   canteens. A weight is used only if canteen, day, meal and the dish's name match and the energy
+   per 100 g is about the same. If SV can't be read, the weights known from before stay, and
+   dishes without one show their values per 100 g. The admin page shows how many dishes have a
+   weight, or why SV couldn't be read.
 2. **Storing.** Menus live in memory and are saved to `data/menus.json` after every refresh. A
    few weeks of menus for ~35 canteens is well under a megabyte, so there is no database. If the
    file can't be read at start (cut short by a power cut, say), it is moved aside as
@@ -35,6 +42,7 @@ Browser ─► proxy ─► Caddy (HTTPS) ─► Mensaplan Zürich ◄───�
 | `internal/catalog/` | The list of canteens (`canteens.json`): name, campus, address and where each menu comes from. **Add or fix a canteen here.** |
 | `internal/menu/` | The data model (day, meal, dish), the store that saves `data/menus.json`, and clean-up of allergen names and ALL-CAPS names. |
 | `internal/eth/` | Reads ETH's weekly menu plans in English and German. |
+| `internal/sv/` | Reads the weights of the portions at ETH's canteens from SV Group's website, as a guest like every visitor there. `sv` in `canteens.json` has the ids. |
 | `internal/food2050/` | Reads FOOD2050 weekly pages and dish pages (prices, photo, nutrition values) by decoding the Next.js data in them. |
 | `internal/refresh/` | Runs both sources on a timer and writes into the store. |
 | `internal/photos/` | Downloads, resizes and caches dish photos. It serves only photos of dishes on the menus. |

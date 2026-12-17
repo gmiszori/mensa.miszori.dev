@@ -4,6 +4,7 @@
 //
 //	catalog   which canteens exist and where their menus come from (canteens.json)
 //	eth       reads menus from ETH's menu API
+//	sv        reads the weights of the portions at ETH's canteens from SV Group's website
 //	food2050  reads menus from app.food2050.ch (UZH and other ZFV canteens)
 //	refresh   asks both sources for new menus every hour and when canteens open
 //	menu      the menu data model and the store that keeps it (saved as data/menus.json)
@@ -60,6 +61,7 @@ import (
 	"mensaplan/internal/photos"
 	"mensaplan/internal/refresh"
 	"mensaplan/internal/stats"
+	"mensaplan/internal/sv"
 	"mensaplan/internal/web"
 )
 
@@ -135,7 +137,7 @@ func run(log *slog.Logger, logs *monitor.LogRing, saved *monitor.LogFiles, dataD
 	// Menus are refreshed in the background; the site serves what the store has meanwhile.
 	refresher := &refresh.Refresher{
 		Catalog: cat, Store: store, Zone: zurich, Log: log,
-		ETH: ethClient, Food2050: food2050.New(client), Photos: photoHandler, Monitor: mon,
+		ETH: ethClient, SV: sv.New(client), Food2050: food2050.New(client), Photos: photoHandler, Monitor: mon,
 	}
 	photoHandler.Gone = refresher.PhotoGone
 	go photoHandler.DrawASCII(ctx)

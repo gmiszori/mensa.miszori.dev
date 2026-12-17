@@ -3,6 +3,7 @@ package catalog
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"regexp"
 	"strings"
 	"testing"
@@ -55,6 +56,16 @@ func TestCanteens(t *testing.T) {
 			fail("lat %v, lng %v is not around Zürich or Basel", canteen.Lat, canteen.Lng)
 		}
 
+		if canteen.SV != nil {
+			if canteen.ETH == 0 || canteen.SV.Store == 0 || canteen.SV.Lunch == 0 {
+				fail("sv needs an ETH canteen, its store and its lunch menu: %+v", *canteen.SV)
+			}
+			source(fmt.Sprint("sv store ", canteen.SV.Store))
+			source(fmt.Sprint("sv menu ", canteen.SV.Lunch))
+			if canteen.SV.Dinner != 0 {
+				source(fmt.Sprint("sv menu ", canteen.SV.Dinner))
+			}
+		}
 		if canteen.ETH != 0 {
 			source(canteen.ETH)
 			continue // ETH publishes the serving times with the menus

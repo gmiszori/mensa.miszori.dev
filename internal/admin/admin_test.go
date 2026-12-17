@@ -311,14 +311,40 @@ func TestRuns(t *testing.T) {
 	}
 
 	var got []string
-	for _, c := range p.cells(monitor.Run{ETH: "timeout", Pages: []monitor.Page{
+	for _, c := range p.cells(monitor.Run{ETH: "timeout", Portions: &monitor.Portions{Dishes: 242, Err: "no session"}, Pages: []monitor.Page{
 		{Canteen: "b", Meal: "lunch", Result: monitor.PageEmpty}, {Canteen: "a", Meal: "lunch", Result: monitor.PageOK},
 	}}) {
 		got = append(got, c.Name+" = "+c.Text)
 	}
-	want := "ETH (all canteens) = failed: timeout, A · lunch = ok, A · dinner = not in this refresh, B · lunch = no dishes in any week"
+	want := "ETH (all canteens) = failed: timeout, ETH portion weights = failed: no session, A · lunch = ok, A · dinner = not in this refresh, B · lunch = no dishes in any week"
 	if strings.Join(got, ", ") != want {
 		t.Errorf("cells: %s", strings.Join(got, ", "))
+	}
+	if c := p.cells(monitor.Run{Portions: &monitor.Portions{Dishes: 242, Found: 230}})[1]; c.Class != "good" || c.Name != "ETH portion weights" || c.Text != "230 of 242 ETH dishes" {
+		t.Errorf("cell of the portions' weights: %+v", c)
+	}
+}
+
+// The line about the portions' weights tells how the latest try went, whatever was fetched since.
+func TestPortions(t *testing.T) {
+	now := time.Date(2026, 12, 17, 18, 12, 0, 0, time.UTC)
+	p := &Page{Zone: time.UTC}
+	run := func(hour int, portions *monitor.Portions) monitor.Run {
+		return monitor.Run{Start: time.Date(2026, 12, 17, hour, 0, 0, 0, time.UTC), Portions: portions}
+	}
+	read, failed := &monitor.Portions{Dishes: 242, Found: 230}, &monitor.Portions{Dishes: 242, Err: "guest sign-in: 401"}
+	for name, c := range map[string]struct {
+		runs []monitor.Run
+		want portionsView
+	}{
+		"never tried": {[]monitor.Run{run(17, nil)}, portionsView{}},
+		"read":        {[]monitor.Run{run(16, failed), run(17, read), run(18, nil)}, portionsView{"open", "230 of 242 ETH dishes, last read 17:00:00 (1 h 12 min ago)"}},
+		"failing":     {[]monitor.Run{run(14, read), run(16, failed), run(17, failed)}, portionsView{"warn", "not read since 14:00:00, keeping the earlier ones: guest sign-in: 401"}},
+		"never read":  {[]monitor.Run{run(17, failed)}, portionsView{"warn", "can't be read: guest sign-in: 401"}},
+	} {
+		if got := p.portions(monitor.Snapshot{Runs: c.runs}, now); got != c.want {
+			t.Errorf("%s: %+v, want %+v", name, got, c.want)
+		}
 	}
 }
 

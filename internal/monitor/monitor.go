@@ -122,6 +122,9 @@ type Run struct {
 	// Photo: started because a canteen had deleted a photo, to find the one that replaced it.
 	Photo bool   `json:"photo,omitempty"`
 	ETH   string `json:"eth,omitempty"` // the error, "" if ETH's menus loaded
+	// Portions is how reading the weights of ETH's portions went, nil if the run didn't try. The
+	// menus are complete without them, so an error there doesn't make the run a failed one.
+	Portions *Portions `json:"portions,omitempty"`
 	// Food2050 is an error of FOOD2050 as a whole ("no menus at all"); errors of single
 	// pages are in Pages.
 	Food2050 string `json:"food2050,omitempty"`
@@ -130,6 +133,13 @@ type Run struct {
 	DetailsFetched int `json:"detailsFetched"`
 	DetailsCached  int `json:"detailsCached"`
 	DetailsFailed  int `json:"detailsFailed"`
+}
+
+// Portions is how reading the weights of ETH's portions from SV's website went.
+type Portions struct {
+	Dishes int    `json:"dishes"` // ETH's dishes with nutrition values
+	Found  int    `json:"found"`  // those SV has the weight of
+	Err    string `json:"err,omitempty"`
 }
 
 // TargetETH stands for all of ETH's canteens in Run.Only: they come in one answer.
