@@ -522,3 +522,42 @@ func TestISODates(t *testing.T) {
 		t.Errorf("isoMonthSpan = %q", got)
 	}
 }
+
+// Browsers get the JavaScript and CSS without comments, as the same types as before, and all
+// other files as they are.
+func TestStaticFiles(t *testing.T) {
+	zone, _ := time.LoadLocation("Europe/Zurich")
+	h := (&Server{Zone: zone, Photos: http.NotFoundHandler(), Log: slog.Default()}).Handler()
+	for path, c := range map[string]struct {
+		file, kind string
+		changed    bool
+	}{
+		"/static/app.js":       {"static/app.js", "text/javascript; charset=utf-8", true},
+		"/static/boot.js":      {"static/boot.js", "text/javascript; charset=utf-8", true},
+		"/sw.js":               {"static/sw.js", "text/javascript; charset=utf-8", true},
+		"/static/app.css":      {"static/app.css", "text/css; charset=utf-8", true},
+		"/static/icon-512.png": {"static/icon-512.png", "image/png", false},
+	} {
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
+		if w.Code != http.StatusOK || w.Header().Get("Content-Type") != c.kind {
+			t.Errorf("%s: status %d, %s; want 200, %s", path, w.Code, w.Header().Get("Content-Type"), c.kind)
+		}
+		raw, err := files.ReadFile(c.file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if c.changed != (w.Body.Len() < len(raw)) || !c.changed && w.Body.String() != string(raw) {
+			t.Errorf("%s: %d bytes of %d", path, w.Body.Len(), len(raw))
+		}
+	}
+
+	for _, c := range []struct{ name, in, want string }{
+		{"a.js", "// Top.\nlet a = 1; // stays\n  // Gone.\n\n  b('//x'); /* stays */\n", "let a = 1; // stays\n\n  b('//x'); /* stays */\n"},
+		{"a.css", "/* Top,\n   two lines. */\na { b: c; /* d */ }\n/* e */ f { g: h; }\n", "a { b: c;  }\n f { g: h; }\n"},
+	} {
+		if got := string(withoutComments(c.name, []byte(c.in))); got != c.want {
+			t.Errorf("%s: %q, want %q", c.name, got, c.want)
+		}
+	}
+}

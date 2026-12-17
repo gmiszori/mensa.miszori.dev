@@ -87,7 +87,7 @@ func (s *Server) Handler() http.Handler {
 	s.launch = launchImages(static)
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", s.home)
-	mux.Handle("GET /static/", http.StripPrefix("/static/", cacheStatic(http.FileServerFS(static))))
+	mux.Handle("GET /static/", http.StripPrefix("/static/", cacheStatic(serveStatic(static))))
 	// Browsers, bookmarks and link previews ask for /favicon.ico on their own.
 	mux.Handle("GET /favicon.ico", cacheStatic(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		http.ServeFileFS(w, r, static, "favicon.ico")
@@ -96,7 +96,7 @@ func (s *Server) Handler() http.Handler {
 	// every page. Browsers check it for a new version on each visit.
 	mux.HandleFunc("GET /sw.js", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-cache")
-		http.ServeFileFS(w, r, static, "sw.js")
+		serveCode(w, r, "sw.js")
 	})
 	mux.Handle("GET /photos/{file}", s.Photos)
 	mux.HandleFunc("GET /healthz", s.health)
@@ -533,14 +533,17 @@ func (s *Server) StaticVersion() string {
 	return staticVersion(static)
 }
 
-// staticVersion is a short hash of all static files. The page links to
+// staticVersion is a short hash of all static files, as they are served. The page links to
 // /static/app.css?v=<version>, so after a deploy that changed a file, browsers load the new
 // one instead of an outdated copy from their cache.
 func staticVersion(static fs.FS) string {
 	sum := sha256.New()
 	_ = fs.WalkDir(static, ".", func(path string, d fs.DirEntry, err error) error {
 		if err == nil && !d.IsDir() {
-			data, _ := fs.ReadFile(static, path)
+			data := code()[path]
+			if data == nil {
+				data, _ = fs.ReadFile(static, path)
+			}
 			sum.Write([]byte(path))
 			sum.Write(data)
 		}
