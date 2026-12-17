@@ -187,6 +187,12 @@ self.addEventListener('message', (e) => {
     e.waitUntil(savedDays().then((days) => e.ports[0]?.postMessage(days)));
     return;
   }
+  // What the saved days serve (see askDayMenus in app.js), but for those it knows already: menus
+  // has the time each of them was saved.
+  if (e.data?.menus && typeof e.data.menus === 'object') {
+    e.waitUntil(newerMenus(e.data.menus).then((menus) => e.ports[0]?.postMessage(menus)));
+    return;
+  }
   const days = e.data?.save;
   if (!Array.isArray(days) || !days.every(isDay)) return;
   const version = /^[0-9a-f]+$/.test(e.data.version) ? e.data.version : undefined;
@@ -339,6 +345,44 @@ async function pageInfo(url, page) {
     infos.set(url, info);
   }
   return info;
+}
+
+async function newerMenus(known) {
+  const pages = await caches.open(PAGES);
+  const menus = {};
+  for (const day of await savedDays()) {
+    const page = await pages.match(pageURL(day));
+    const saved = page?.headers.get('x-saved');
+    if (page && saved !== known[day]) menus[day] = { saved, canteens: menusIn(await page.text()) };
+  }
+  return menus;
+}
+
+// menusIn reads from a page what the filters look at: its canteens, each with the dishes of both
+// meals. A service worker has no HTML parser, but these pages are all built by page.html, where
+// html/template escapes every < > and " in a text.
+function menusIn(html) {
+  const ENTITIES = { amp: '&', lt: '<', gt: '>', '#34': '"', '#39': "'", '#43': '+' };
+  const plain = (text) => text.replace(/&(#?\w+);/g, (entity, name) => ENTITIES[name] ?? entity);
+  // The data- attributes of the tag that part starts in.
+  const data = (part) => Object.fromEntries([...part.slice(0, part.indexOf('>')).matchAll(/\sdata-([a-z-]+)="([^"]*)"/g)]
+    .map(([, name, value]) => [name, plain(value)]));
+  const after = (part, tag) => part.split(tag).slice(1);
+  return after(html, '<section class="canteen"').map((card) => {
+    const { campus, name, hours } = data(card);
+    const canteen = { campus, name, hours, lunch: [], dinner: [] };
+    for (const list of after(card, '<ul class="dishes"')) {
+      canteen[data(list).meal] = after(list, '<li class="dish"').map((dish) => {
+        const of = data(dish);
+        const description = dish.match(/<span class="dish-desc">([\s\S]*?)<\/span>\s*<\/summary>/)?.[1] || '';
+        return {
+          diet: of.diet, allergens: of.allergens, student: of.student, staff: of.staff, external: of.external,
+          byWeight: of['by-weight'], text: `${of.name} ${of['name-de'] || ''} ${plain(description.replace(/<[^>]*>/g, ' '))}`,
+        };
+      });
+    }
+    return canteen;
+  });
 }
 
 // saveStatic saves the CSS, JavaScript, icons and fonts the page uses, once per version of

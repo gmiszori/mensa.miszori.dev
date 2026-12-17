@@ -33,6 +33,79 @@ inEachBrowser((t) => {
     }
   });
 
+  test('the picker shows the days nothing matches the filters on paler, and they can still be picked', async () => {
+    const s = await openSite(t);
+    const { page } = s;
+    // Opens the picker, waits until it has marked days other than the one shown, and closes it.
+    const marked = async (want) => {
+      await page.click('#when');
+      await page.waitForFunction((want) => {
+        const links = [...document.querySelectorAll('.cal a')];
+        return links.map((a) => Number(a.classList.contains('unmatched'))).join('') === want;
+      }, want, { timeout: 5000 }).catch(async () => {
+        assert.equal(await page.$$eval('.cal a', (links) => links.map((a) => Number(a.classList.contains('unmatched'))).join('')), want);
+      });
+    };
+    const close = () => page.keyboard.press('Escape');
+    const set = (changes) => page.evaluate((changes) => {
+      const saved = { ...JSON.parse(localStorage.getItem('mp') || '{"v":2}'), ...changes };
+      localStorage.setItem('mp', JSON.stringify(saved));
+    }, changes);
+    const all = (digit) => digit.repeat(s.days.length);
+    const only = (i) => s.days.map((_, n) => (n === i ? '0' : '1')).join('');
+    try {
+      await marked(all('0'));
+      const colours = await page.evaluate(() => {
+        const link = document.querySelector('.cal a:not([aria-current])');
+        const normal = getComputedStyle(link).color;
+        link.classList.add('unmatched');
+        const pale = getComputedStyle(link).color;
+        link.classList.remove('unmatched');
+        return { normal, pale };
+      });
+      assert.notEqual(colours.pale, colours.normal);
+      await close();
+
+      // A search that only the third day's dishes match; their names end in "day 3".
+      await set({ search: true });
+      await page.reload();
+      await page.fill('#search', 'day 3');
+      await marked(only(2));
+      assert.match(await page.locator('.cal a').nth(1).textContent(), /Nothing matches your filters/);
+      assert.doesNotMatch(await page.locator('.cal a').nth(2).textContent(), /Nothing matches/);
+      // A paler day still opens, with nothing on it.
+      await page.locator('.cal a').nth(1).click();
+      await page.waitForFunction((day) => document.body.dataset.date === day && !document.getElementById('no-results').hidden, s.days[1]);
+      await page.fill('#search', '');
+      await marked(all('0'));
+      await close();
+
+      // The meal counts: a search for a dish of one meal, with the other chosen.
+      await page.fill('#search', 'dinner 1');
+      await page.click('#when');
+      await page.waitForSelector('#when.morphed', { state: 'attached' });
+      await page.click('[data-meal-button="lunch"]');
+      await page.waitForFunction(() => !document.querySelector('#when.morphed'));
+      await marked(all('1'));
+      await page.waitForSelector('#when.morphed', { state: 'attached' });
+      await page.click('[data-meal-button="dinner"]');
+      await page.waitForFunction(() => !document.querySelector('#when.morphed'));
+      await marked(all('0'));
+
+      // The settings count, also right after opening the site: every test dish has gluten and
+      // costs at least 6.50.
+      for (const [changes, want] of [[{ hide: ['gluten'] }, '1'], [{ hide: [] }, '0'], [{ budget: 5 }, '1'],
+        [{ budget: 5, overBelow: true }, '0'], [{ budget: undefined, campuses: ['basel'] }, '1']]) {
+        await set(changes);
+        await page.reload();
+        await marked(all(want));
+      }
+      assert.deepEqual(s.errors, []);
+    } finally {
+      await s.close();
+    }
+  });
+
   test('a saved day whose menus changed is downloaded again, once', async () => {
     const s = await openSite(t);
     try {

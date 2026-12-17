@@ -202,7 +202,7 @@ html[data-other-day] .today-dock { opacity: 1; visibility: visible; transform: n
 /* The picker's panel looks like the settings: the meal as a segmented control on a track, then
    the month and its weeks on a soft grey block, each day a small square. The chosen day is
    filled, today has a dot, and days without menus (or before today, or not saved while offline)
-   are greyed out. */
+   are greyed out. Days with menus of which none match the filters are half as grey. */
 .when-panel {
   position: absolute; right: 0; top: calc(100% + 8px); width: min(320px, calc(100vw - 32px));
   background: var(--sheet-bg); border: 1px solid var(--sheet-border); border-radius: var(--radius-md);
@@ -221,6 +221,8 @@ html[data-other-day] .today-dock { opacity: 1; visibility: visible; transform: n
   font-size: 0.85rem; font-weight: 600; font-variant-numeric: tabular-nums; text-decoration: none; color: var(--text);
 }
 .cal a:hover { background: var(--track); }
+/* Nothing matches the filters: --text-sub is halfway between the text and a day greyed out. */
+.cal a.unmatched { color: var(--text-sub); font-weight: 500; }
 .cal a[aria-current='page'] { background: var(--text); color: var(--bg); }
 .cal-off, .cal .past a, .cal a.unsaved { color: var(--text-sub); font-weight: 400; opacity: 0.5; pointer-events: none; }
 .cal .today a::after, .cal .today .cal-off::after {

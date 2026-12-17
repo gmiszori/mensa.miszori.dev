@@ -13,7 +13,11 @@ function showPicker(open, refocus = false) {
   for (const animation of morph) animation.cancel();
   morph = [];
   whenButton.setAttribute('aria-expanded', String(open));
-  if (open) markOfflineDays();
+  if (open) {
+    markOfflineDays();
+    markUnmatchedDays();
+    askDayMenus();
+  }
   whenButton.classList.remove('morphed');
   whenPanel.hidden = false;
   const done = () => {

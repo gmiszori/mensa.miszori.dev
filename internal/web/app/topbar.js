@@ -55,4 +55,5 @@ function markCalendar() {
     cell.classList.toggle('today', cell.dataset.date === today);
     cell.classList.toggle('past', cell.dataset.date < today);
   }
+  markUnmatchedDays();
 }

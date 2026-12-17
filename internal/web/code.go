@@ -26,6 +26,7 @@ var appParts = []string{
 	"dish",       // opening and closing a dish
 	"nutrition",  // an opened dish's nutrition values
 	"picker",     // the day and meal picker
+	"days",       // in it, the days nothing matches the filters on
 	"switching",  // another day, in place
 	"topbar",     // the bar that scrolls away and back
 	"favourites", // starred canteens and dishes

@@ -59,6 +59,7 @@ setShift(0);
 setInterval(() => { refreshStatus(); markCalendar(); showOtherDay(); }, 60 * 1000);
 if (settings.near === true) locate();
 keepOffline();
+setTimeout(askDayMenus, DAY_MENUS_DELAY);
 // The usage report goes out a few seconds after the menus are up, so it never holds
 // anything up; a failure changes nothing (see sendStats).
 const STATS_KEY = 'mp-stats'; // the day of the last report

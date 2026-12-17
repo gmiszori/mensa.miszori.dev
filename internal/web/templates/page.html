@@ -153,7 +153,7 @@
       <ul class="dishes" data-meal="{{.Kind}}">
         {{range .Dishes}}
         <li class="dish" data-order="{{.Order}}" data-diet="{{.Diet}}" data-allergens="{{.AllergenIDs}}" data-name="{{.NameEN}}" data-name-de="{{.NameDE}}"
-            data-student="{{price .Prices.Student}}" data-staff="{{price .Prices.Staff}}" data-external="{{price .Prices.External}}"
+            data-student="{{price .Prices.Student}}" data-staff="{{price .Prices.Staff}}" data-external="{{price .Prices.External}}"{{if .Per100g}} data-by-weight="true"{{end}}
             {{- if .Nutrition}} data-nutrition="{{.Nutrition}}"{{end}}{{if .PortionGrams}} data-portion-g="{{.PortionGrams}}" data-portion="{{.PortionNutrition}}"{{end}}>
           <details>
             <summary class="dish-row{{if .Photo}} has-photo{{end}}">

@@ -27,7 +27,9 @@ Browser ─► proxy ─► Caddy (HTTPS) ─► Mensaplan Zürich ◄───�
    visitor, with every text in English and German. In the browser, `boot.js` sets the
    language (the saved one, else the browser's) and theme before anything is drawn. `app.js` then applies the other settings
    (prices, filters, favourites, starred dishes) while placeholder cards show, filters
-   instantly as you type or change settings, and animates opening dishes.
+   instantly as you type or change settings, and animates opening dishes. The day picker shows
+   days on which nothing matches the filters paler; it knows from the days' pages that `sw.js`
+   saved in the browser.
 4. **Photos.** The first request for a photo downloads the original once. It saves a 168 px
    thumbnail and an 828 px wide version in `data/photos/`. Photos of dishes that are no longer
    on any menu are deleted after each refresh. In the background, one photo at a time, each is

@@ -11,8 +11,10 @@ const state = {
 function firstMeal() {
   const asked = new URLSearchParams(location.search).get('meal');
   if (asked === 'lunch' || asked === 'dinner') return asked;
-  const hasDinner = document.querySelector('.dishes[data-meal="dinner"] .dish') !== null;
-  return isToday && hasDinner && zurichClock() >= '15:00' ? 'dinner' : 'lunch';
+  return usualMeal(isToday, document.querySelector('.dishes[data-meal="dinner"] .dish') !== null);
+}
+function usualMeal(today, hasDinner) {
+  return today && hasDinner && zurichClock() >= '15:00' ? 'dinner' : 'lunch';
 }
 
 // Lowercase and without accents, so "creme" finds "Crème". In the Informatiker mode, which
@@ -40,18 +42,23 @@ function dietMatches(diet) {
   return true;
 }
 
-const allergenHidden = (dish) => dish.dataset.allergens.split(' ').some((a) => a && settings.hide.includes(a));
+// These take what the page says about a dish: its dataset, or the same from a saved page (see
+// menusIn in sw.js).
+const allergenHidden = (dish) => dish.allergens.split(' ').some((a) => a && settings.hide.includes(a));
 
 // The budget is a price in CHF for the chosen price group, or not set for no limit.
 // Dishes without a price, or priced per 100g, are always within it.
 const BUDGET_OFF = 15.5; // the slider's right end
 const priceGroup = () => (['staff', 'external'].includes(settings.price) ? settings.price : 'student');
 const hasBudget = () => typeof settings.budget === 'number' && settings.budget < BUDGET_OFF;
-function overBudget(dish) {
-  if (!hasBudget() || dish.querySelector('.price small')) return false;
-  const price = parseFloat(dish.dataset[priceGroup()]);
-  return price > settings.budget;
+function tooDear(dish) {
+  if (!hasBudget() || dish.byWeight) return false;
+  return parseFloat(dish[priceGroup()]) > settings.budget;
 }
+const overBudget = (dish) => tooDear(dish.dataset);
+
+// Whether a dish shows with the settings: its diet, its allergens and the budget.
+const fitsSettings = (dish) => !allergenHidden(dish) && dietMatches(dish.diet) && (!tooDear(dish) || settings.overBelow === true);
 
 // The dishes of a list, without its "Over budget" label.
 const dishesOf = (list) => list.querySelectorAll(':scope > .dish');
@@ -123,11 +130,11 @@ function apply() {
       list.hidden = !active;
       let overShown = false;
       for (const dish of dishesOf(list)) {
-        const allergenOk = !allergenHidden(dish);
+        const allergenOk = !allergenHidden(dish.dataset);
         if (campusOk && !allergenOk) hiddenByAllergens++;
         if (campusOk && allergenOk && dish.hasAttribute('data-starred')) starredHits++;
         const over = overBudget(dish);
-        const ok = allergenOk && dietMatches(dish.dataset.diet) && (!over || settings.overBelow === true)
+        const ok = fitsSettings(dish.dataset)
           && (query === '' || nameHit || searchText.get(dish).includes(query));
         dish.hidden = !ok;
         if (ok && over) overShown = true;
