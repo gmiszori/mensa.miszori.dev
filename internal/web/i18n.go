@@ -2,6 +2,8 @@ package web
 
 import (
 	"fmt"
+	"html"
+	"html/template"
 	"time"
 )
 
@@ -10,6 +12,7 @@ import (
 var texts = map[string]map[string]string{
 	"en": {
 		"search":          "Search dishes",
+		"brand":           "Mensaplan Zürich",
 		"pageTitle":       "Mensaplan Zürich",
 		"pageDescription": "Today's menus of 34 canteens at ETH, UZH and around Zurich on one page, with prices, photos and allergens. Filter for vegetarian and vegan, star your favourites.",
 		"settings":        "Settings",
@@ -87,7 +90,7 @@ var texts = map[string]map[string]string{
 		"themeLight":      "Light",
 		"themeDark":       "Dark",
 		"footer":          "Menus from ETH Zurich and FOOD2050 (ZFV).",
-		"updated":         "Updated %s.",
+		"updated":         "Updated %[1]s.",
 		"never":           "not yet",
 		"setApp":          "Use as an app",
 		"setAppHelp":      "Add Mensaplan to your home screen. It opens full screen, like an app, and works offline.",
@@ -100,9 +103,14 @@ var texts = map[string]map[string]string{
 		"androidStep1":    "Open the browser menu.",
 		"androidStep2":    "Tap “Install app” or “Add to Home screen”.",
 		"androidStep3":    "Confirm with “Install”.",
+		"csQuestion":      "Do you study computer science?",
+		"setMode":         "informatiker",
+		"yes":             "Yes",
+		"no":              "No",
 	},
 	"de": {
 		"search":          "Gerichte suchen",
+		"brand":           "Mensaplan Zürich",
 		"pageTitle":       "Mensaplan Zürich",
 		"pageDescription": "Die heutigen Menüs von 34 Mensen der ETH, UZH und in Zürich auf einer Seite, mit Preisen, Fotos und Allergenen. Vegetarisch und vegan filtern, Favoriten markieren.",
 		"settings":        "Einstellungen",
@@ -180,7 +188,7 @@ var texts = map[string]map[string]string{
 		"themeLight":      "Hell",
 		"themeDark":       "Dunkel",
 		"footer":          "Menüs von der ETH Zürich und FOOD2050 (ZFV).",
-		"updated":         "Aktualisiert %s.",
+		"updated":         "Aktualisiert %[1]s.",
 		"never":           "noch nie",
 		"setApp":          "Als App nutzen",
 		"setAppHelp":      "Füge Mensaplan zu deinem Home-Bildschirm hinzu. Es öffnet sich im Vollbild wie eine App und funktioniert auch offline.",
@@ -193,10 +201,112 @@ var texts = map[string]map[string]string{
 		"androidStep1":    "Öffne das Browsermenü.",
 		"androidStep2":    "Tippe auf «App installieren» oder «Zum Startbildschirm hinzufügen».",
 		"androidStep3":    "Bestätige mit «Installieren».",
+		"csQuestion":      "Studierst Du Informatik?",
+		"setMode":         "informatiker",
+		"yes":             "Ja",
+		"no":              "Nein",
 	},
 }
 
 // translate returns the text for key in lang, formatted with args like fmt.Sprintf.
+// Modes are hidden variants of the page, which the visitor's browser switches on (see setMode in
+// app.js, and boot.js): "informatiker" is the only one. A mode changes some texts (modeTexts)
+// and shows the dish photos as ASCII art (see photos.ASCIISuffix). Like the language, it is
+// never sent to the server: every page carries the texts of every mode, and app.css shows those
+// of the mode in <html data-mode>.
+var modes = []string{"informatiker"}
+
+// modeTexts are the texts that differ in a mode, by mode, language and key. A text without an
+// entry here is the same in every mode; so is one in a language without an entry for it.
+//
+// Beyond these, the Informatiker mode writes ae, oe and ue for the umlauts everywhere on the
+// page, and _ for the spaces in dish names, shows its switches as true and false, and its
+// photos as ASCII art (see app.js and app.css).
+var modeTexts = map[string]map[string]map[string]string{
+	"informatiker": {
+		"en": {
+			"brand":        "MENSAPLAN_ZUERICH",
+			"updated":      "Update: %[2]s", // the time of the last refresh in Unix time
+			"setStarred":   "Starred nodes",
+			"setSearch":    "Binary search tree",
+			"open":         "200 OK",
+			"closed":       "503 Service Unavailable",
+			"noResults":    "404 Not Found",
+			"groupSorting": "Comparator",
+			"setLanguage":  "Σ*",
+			"setTheme":     "Theme",
+			"setApp":       "npm install mensaplan",
+			"backToday":    "cd ~",
+			"setNear":      "Use Dijkstra",
+		},
+		"de": {
+			"brand":        "MENSAPLAN_ZUERICH",
+			"updated":      "Update: %[2]s",
+			"setStarred":   "Markierte Knoten",
+			"setSearch":    "Binärer Suchbaum",
+			"open":         "200 OK",
+			"closed":       "503 Service Unavailable",
+			"noResults":    "404 Not Found",
+			"groupSorting": "Comparator",
+			"setLanguage":  "Σ*",
+			"setTheme":     "Theme",
+			"setApp":       "npm install mensaplan",
+			"backToday":    "cd ~",
+			"setNear":      "Dijkstra verwenden",
+		},
+	},
+}
+
+// modeMarkup are texts of a mode in HTML, for those that need more than text, like a formula.
+// They are written into the page as they are, and only there: app.js doesn't get them.
+var modeMarkup = map[string]map[string]map[string]template.HTML{
+	"informatiker": {
+		"en": {"setBudget": formula("shownDishes")},
+		"de": {"setBudget": formula("angezeigteGerichte")},
+	},
+}
+
+// formula is the budget's heading in the Informatiker mode, written as the mathematical
+// formula for it: max_{g ∈ dishes} c(g), the highest price c of the dishes shown.
+func formula(dishes string) template.HTML {
+	return template.HTML(`<span class="formula"><span class="op">max</span><sub><var>g</var> ∈ ` + dishes +
+		`</sub> <var>c</var>(<var>g</var>)</span>`)
+}
+
+// hasModeText reports whether any language has a text of key of its own in mode.
+func hasModeText(mode, key string) bool {
+	for _, lang := range []string{"en", "de"} {
+		if _, ok := modeTexts[mode][lang][key]; ok {
+			return true
+		}
+		if _, ok := modeMarkup[mode][lang][key]; ok {
+			return true
+		}
+	}
+	return false
+}
+
+// modeHTML is a text of key in a language and mode as HTML: the mode's markup, else its text
+// (see translateIn), escaped.
+func modeHTML(mode, lang, key string, args ...any) template.HTML {
+	if markup, ok := modeMarkup[mode][lang][key]; ok {
+		return markup
+	}
+	return template.HTML(html.EscapeString(translateIn(mode, lang, key, args...)))
+}
+
+// translateIn is translate in a mode: the mode's own text, where it has one.
+func translateIn(mode, lang, key string, args ...any) string {
+	s, ok := modeTexts[mode][lang][key]
+	if !ok {
+		return translate(lang, key, args...)
+	}
+	if len(args) > 0 {
+		return fmt.Sprintf(s, args...)
+	}
+	return s
+}
+
 func translate(lang, key string, args ...any) string {
 	s, ok := texts[lang][key]
 	if !ok {

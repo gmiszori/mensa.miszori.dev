@@ -61,6 +61,7 @@ import (
 	"time"
 
 	"mensaplan/internal/admin"
+	"mensaplan/internal/ascii"
 	"mensaplan/internal/catalog"
 	"mensaplan/internal/menu"
 	"mensaplan/internal/monitor"
@@ -114,6 +115,8 @@ func main() {
 		Dir: filepath.Join(dir, "photos"), Lookup: store.PhotoURL, HTTP: source.Client(),
 		Allowed: []string{source.URL + "/"}, Log: logger,
 	}
+	// The Informatiker mode's photos, as on the real site.
+	photoHandler.ASCII = ascii.Draw
 	site := &web.Server{
 		Catalog: cat, Store: store, Zone: zone, Log: logger, Release: "test",
 		Photos: photoHandler, StaleAfter: 6 * time.Hour,

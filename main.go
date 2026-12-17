@@ -51,6 +51,7 @@ import (
 	_ "time/tzdata" // include the time zone database, so Europe/Zurich works in any container
 
 	"mensaplan/internal/admin"
+	"mensaplan/internal/ascii"
 	"mensaplan/internal/catalog"
 	"mensaplan/internal/eth"
 	"mensaplan/internal/food2050"
@@ -128,6 +129,8 @@ func run(log *slog.Logger, logs *monitor.LogRing, saved *monitor.LogFiles, dataD
 		Log:         log,
 		Count:       mon.CountPhoto,
 	}
+	// The photos of the hidden Informatiker mode, drawn as ASCII art.
+	photoHandler.ASCII = ascii.Draw
 
 	// Menus are refreshed in the background; the site serves what the store has meanwhile.
 	refresher := &refresh.Refresher{

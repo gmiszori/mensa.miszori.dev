@@ -31,7 +31,46 @@ func both(en, de string) template.HTML {
 	return template.HTML(`<span lang="en">` + html.EscapeString(en) + `</span><span lang="de">` + html.EscapeString(de) + `</span>`)
 }
 
-// tr is an interface text in both languages, formatted with args like fmt.Sprintf.
+// isoDates are the modes that write dates in ISO 8601, like 2026-12-17.
+var isoDates = []string{"informatiker"}
+
+// dated is normal, a text with a date in it, and iso, the same text with the date in ISO 8601,
+// for the modes that write dates so (isoDates); app.css shows the one of the page's mode.
+func dated(normal, iso template.HTML) template.HTML {
+	if normal == iso {
+		return normal
+	}
+	variants := ""
+	for _, mode := range isoDates {
+		variants += `<span data-mode-text="` + mode + `">` + string(iso) + `</span>`
+	}
+	return template.HTML(`<span data-mode-text="">` + string(normal) + `</span>` + variants)
+}
+
+// tr is an interface text in both languages, formatted with args like fmt.Sprintf. A text that
+// differs in a mode (see modeTexts) is there in every mode, each in a
+// <span data-mode-text="mode">, "" for the page without a mode; app.css shows only those of the
+// page's mode.
 func tr(key string, args ...any) template.HTML {
-	return both(translate("en", key, args...), translate("de", key, args...))
+	return trEach(key, func(string) []any { return args })
+}
+
+// trEach is tr with the arguments for each language from args, such as a word.
+func trEach(key string, args func(lang string) []any) template.HTML {
+	normal := both(translate("en", key, args("en")...), translate("de", key, args("de")...))
+	var variants string
+	for _, mode := range modes {
+		if hasModeText(mode, key) {
+			en, de := modeHTML(mode, "en", key, args("en")...), modeHTML(mode, "de", key, args("de")...)
+			text := en
+			if en != de {
+				text = `<span lang="en">` + en + `</span><span lang="de">` + de + `</span>`
+			}
+			variants += `<span data-mode-text="` + mode + `">` + string(text) + `</span>`
+		}
+	}
+	if variants == "" {
+		return normal
+	}
+	return template.HTML(`<span data-mode-text="">` + string(normal) + `</span>` + variants)
 }

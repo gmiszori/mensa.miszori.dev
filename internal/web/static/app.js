@@ -79,26 +79,56 @@
   const browserLang = root.lang === 'de' ? 'de' : 'en';
   const language = () => settings.lang || browserLang;
 
+  // A mode is a hidden variant of the page (see modes in i18n.go), which the visitor has to
+  // find: some texts change, and the dish photos show as ASCII art. Like the language, it is
+  // kept in the settings and never sent to the server; boot.js sets <html data-mode> before
+  // anything is drawn. '' is the page without a mode.
+  const MODES = ['informatiker'];
+  const mode = () => (MODES.includes(settings.mode) ? settings.mode : '');
+  // The Informatiker mode writes umlauts as ae, oe and ue (see nerdText).
+  const UMLAUTS = { ä: 'ae', ö: 'oe', ü: 'ue', Ä: 'Ae', Ö: 'Oe', Ü: 'Ue' };
+  const asciiUmlauts = (s) => s.replace(/[äöüÄÖÜ]/g, (c) => UMLAUTS[c]);
+
   // ---------- texts in both languages ----------
   //
   // Every text on the page is there in English and German, each in a <span lang>; app.css
   // shows the spans of the page's language. Texts this script writes follow the same rule, so
-  // switching the language only has to change <html lang> and a few attributes.
+  // switching the language only has to change <html lang> and a few attributes. The same goes
+  // for modes: a text a mode changes is there in every mode, each in a <span data-mode-text>,
+  // and app.css shows those of <html data-mode>.
+
+  // textIn is a text in a language and mode: the mode's own, where it has one.
+  const textIn = (lang, key, m = mode()) => allTexts.modes?.[m]?.[lang]?.[key] ?? allTexts[lang]?.[key] ?? '';
+  const modesOf = (key) => MODES.filter((m) => ['en', 'de'].some((lang) => allTexts.modes?.[m]?.[lang]?.[key] !== undefined));
 
   function setText(el, key, count) {
-    el.replaceChildren(...['en', 'de'].map((lang) => Object.assign(document.createElement('span'), {
-      lang, textContent: (allTexts[lang]?.[key] || '').replace('%d', count),
-    })));
+    const spans = (m) => ['en', 'de'].map((lang) => Object.assign(document.createElement('span'), {
+      lang, textContent: textIn(lang, key, m).replace('%d', count),
+    }));
+    const changed = modesOf(key);
+    if (changed.length === 0) {
+      el.replaceChildren(...spans(''));
+      return;
+    }
+    el.replaceChildren(...['', ...changed].map((m) => {
+      const variant = document.createElement('span');
+      variant.dataset.modeText = m;
+      variant.append(...spans(m));
+      return variant;
+    }));
   }
+
+  // shownText is the text of el as it shows in a language and the page's mode.
+  const shownText = (el, lang) => (el.querySelector(`[data-mode-text="${mode()}"] [lang="${lang}"]`)
+    || el.querySelector(`[lang="${lang}"]`) || el).textContent.trim();
 
   // Attributes can't hold two languages; they are set to the current one.
   // data-i18n="aria-label:settings" sets aria-label to the text "settings".
   function showLanguage() {
     root.lang = language();
-    const texts = allTexts[language()] || {};
     for (const el of document.querySelectorAll('[data-i18n]')) {
       const [attr, key] = el.dataset.i18n.split(':');
-      el.setAttribute(attr, (texts[key] || '') + (el.dataset.i18nSuffix || ''));
+      el.setAttribute(attr, textIn(language(), key) + (el.dataset.i18nSuffix || ''));
     }
   }
 
@@ -125,8 +155,11 @@
     return isToday && hasDinner && zurichClock() >= '15:00' ? 'dinner' : 'lunch';
   }
 
-  // Lowercase and without accents, so "creme" finds "Crème".
-  const fold = (s) => s.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
+  // Lowercase and without accents, so "creme" finds "Crème". In the Informatiker mode, which
+  // writes ae for ä and _ between the words of a dish's name (see nerdText), "kürbis suppe" and
+  // "Kuerbis_Suppe" are the same, whether the page's text was rewritten yet or not.
+  const fold = (s) => (mode() ? asciiUmlauts(s).replaceAll('_', ' ') : s)
+    .normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
 
   // What the search looks in: each dish's name and description, in both languages. Built here
   // from the page's text rather than sent by the server a second time.
@@ -170,12 +203,18 @@
     }).format(new Date());
   }
 
-  // Today's date in Zurich as "YYYY-MM-DD", like the server's dates.
-  function zurichDate() {
+  // The date of a time (a Date or milliseconds) in Zurich as "YYYY-MM-DD", like the server's
+  // dates and ISO 8601.
+  function isoDate(time) {
     const parts = Object.fromEntries(new Intl.DateTimeFormat('en', {
       timeZone: 'Europe/Zurich', year: 'numeric', month: '2-digit', day: '2-digit',
-    }).formatToParts(new Date()).map((p) => [p.type, p.value]));
+    }).formatToParts(time).map((p) => [p.type, p.value]));
     return `${parts.year}-${parts.month}-${parts.day}`;
+  }
+
+  // Today's date in Zurich as "YYYY-MM-DD".
+  function zurichDate() {
+    return isoDate(new Date());
   }
 
   // hours looks like "11:15-14:00 17:30-19:30".
@@ -275,7 +314,7 @@
       label.hidden = false;
       label.className = `status ${closes ? 'open' : 'closed'}`;
       setText(label, closes ? 'open' : 'closed');
-      if (closes) label.append(` · ${timeLeft(closes)}`);
+      if (closes) label.append(` · ${mode() ? 'TTL ' : ''}${timeLeft(closes)}`);
     }
     if (settings.open === true) apply();
   }
@@ -428,7 +467,9 @@
     group.querySelectorAll('button').forEach((row) => row.remove());
     for (const name of settings.star) {
       const row = Object.assign(document.createElement('button'), { className: 'choice', type: 'button', value: name });
-      row.append(name, Object.assign(document.createElement('span'), { className: 'remove-mark', textContent: '✕' }));
+      const label = Object.assign(document.createElement('span'), { textContent: name });
+      label.dataset.dishName = ''; // see nerdText
+      row.append(label, Object.assign(document.createElement('span'), { className: 'remove-mark', textContent: '✕' }));
       group.append(row);
     }
     group.querySelector('[data-none]').hidden = settings.star.length > 0;
@@ -451,7 +492,7 @@
         continue;
       }
       el.replaceChildren(...['en', 'de'].map((lang) => Object.assign(document.createElement('span'), {
-        lang, textContent: chosen.map((b) => (b.querySelector(`[lang="${lang}"]`) || b).textContent.trim()).join(', '),
+        lang, textContent: chosen.map((b) => shownText(b, lang)).join(', '),
       })));
     }
   }
@@ -1013,7 +1054,8 @@
     const label = [...whenDay.childNodes];
     const current = document.querySelector('.cal [aria-current="page"]');
     const { shortEn: en, shortDe: de } = link.dataset;
-    whenDay.replaceChildren(...(en === de ? [en] : [['en', en], ['de', de]].map(([lang, text]) =>
+    if (mode()) whenDay.replaceChildren(link.parentElement.dataset.date);
+    else whenDay.replaceChildren(...(en === de ? [en] : [['en', en], ['de', de]].map(([lang, text]) =>
       Object.assign(document.createElement('span'), { lang, textContent: text }))));
     current?.removeAttribute('aria-current');
     link.setAttribute('aria-current', 'page');
@@ -1187,6 +1229,7 @@
   // showDay puts the day of doc, a page from the server or sw.js, in place of the one shown.
   // With keep, it is newer menus of the same day: the meal shown and the scrolling stay.
   function showDay(doc, keep = false) {
+    showPhotos(doc);
     showAroundMenus(doc);
     grid.replaceChildren(...doc.getElementById('canteens').children);
     cards = [...grid.querySelectorAll('.canteen')];
@@ -1555,7 +1598,7 @@
     budgetSlider.value = hasBudget() ? settings.budget : BUDGET_OFF;
     if (hasBudget()) budgetValue.textContent = `CHF ${settings.budget.toFixed(2)}`;
     else setText(budgetValue, 'noLimit');
-    budgetSlider.setAttribute('aria-valuetext', hasBudget() ? budgetValue.textContent : allTexts[language()]?.noLimit || '');
+    budgetSlider.setAttribute('aria-valuetext', hasBudget() ? budgetValue.textContent : textIn(language(), 'noLimit'));
     overBelow.checked = settings.overBelow === true;
     overBelow.disabled = !hasBudget();
   }
@@ -1688,7 +1731,7 @@
   // window, or in the longer German texts). Choosing in the dropdown presses the matching
   // button, so both always agree.
 
-  const visibleText = (el) => (el.querySelector(`[lang="${language()}"]`) || el).textContent.trim();
+  const visibleText = (el) => shownText(el, language());
   const selects = [...dialog.querySelectorAll('.setting-head > .segmented[data-setting]')].map((group) => {
     const select = document.createElement('select');
     for (const button of group.querySelectorAll('button')) select.append(new Option('', button.value));
@@ -1734,8 +1777,243 @@
     img.remove();
   }
   document.addEventListener('error', (e) => {
-    if (e.target instanceof HTMLImageElement && e.target.classList.contains('thumb')) dropPhoto(e.target);
+    const img = e.target;
+    if (!(img instanceof HTMLImageElement)) return;
+    // A photo drawn as ASCII art that can't be had (offline, say): the photo itself instead.
+    if (img.dataset.photoSrc && img.getAttribute('src') !== img.dataset.photoSrc) {
+      img.dataset.noAscii = '';
+      showPhotos(img.parentElement);
+      return;
+    }
+    if (img.classList.contains('thumb')) dropPhoto(img);
   }, true);
+
+  // ---------- modes ----------
+
+  // In a mode, the dish photos show as ASCII art the server draws from them (see ASCIISuffix in
+  // photos.go): /photos/<key>-ascii1.png in place of /photos/<key>.jpg, and
+  // /photos/<key>-ascii1-large.png in place of /photos/<key>-large3.jpg. Each photo keeps its
+  // own address in data-photo-src, to go back to it.
+  const ASCII_SUFFIX = '-ascii1';
+  const asciiURL = (url) => url.replace(/\/photos\/([0-9a-f]+)(-large\d*)?\.jpg$/,
+    (_, key, large) => `/photos/${key}${ASCII_SUFFIX}${large ? '-large' : ''}.png`);
+
+  // showPhotos shows the photos within an element or document as the page's mode wants them.
+  // The thumbnail's address is its src, the large photo's its data-src until it is first shown.
+  function showPhotos(within = document) {
+    for (const img of within.querySelectorAll('img.thumb, img.photo')) {
+      const attr = img.classList.contains('thumb') ? 'src' : 'data-src';
+      img.dataset.photoSrc ||= img.getAttribute(attr);
+      const url = mode() && img.dataset.noAscii === undefined ? asciiURL(img.dataset.photoSrc) : img.dataset.photoSrc;
+      if (img.getAttribute(attr) !== url) img.setAttribute(attr, url);
+      if (attr === 'data-src' && img.getAttribute('src') && img.getAttribute('src') !== url) img.src = url;
+    }
+  }
+
+  // setMode turns a mode on, or with '' off, and saves it. The texts change at once (see
+  // setText and nerdText), the photos as their drawings arrive. Turning it off loads the page
+  // again, the simplest way to have every text back as it was.
+  function setMode(next) {
+    const was = mode();
+    if (MODES.includes(next)) settings.mode = next;
+    else delete settings.mode;
+    saveSettings();
+    if (was && !mode()) {
+      location.reload();
+      return;
+    }
+    if (mode()) root.dataset.mode = mode();
+    else delete root.dataset.mode;
+    showLanguage();
+    showSummaries();
+    showBudget();
+    labelSelects();
+    fitControls();
+    showPhotos();
+    refreshStatus();
+    if (mode() === 'informatiker') nerdText();
+  }
+
+  // In the Informatiker mode, every text on the page has ae, oe and ue for its umlauts, and the
+  // names of dishes (.name-text, and [data-dish-name] in the settings) _ for their spaces. The
+  // texts are rewritten where they are, and so are those added or changed later, as they come
+  // (a new day, the open label every minute).
+  function nerdNode(node) {
+    const parent = node.parentElement;
+    if (!parent || parent.closest('script, style')) return;
+    let text = asciiUmlauts(node.data);
+    if (parent.closest('.name-text, [data-dish-name]')) text = text.replace(/\s+/g, '_');
+    if (text !== node.data) node.data = text; // a change seen again below changes nothing
+  }
+  function nerdTree(el) {
+    if (el.nodeType === Node.TEXT_NODE) {
+      nerdNode(el);
+      return;
+    }
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    while (walker.nextNode()) nerdNode(walker.currentNode);
+  }
+  let nerdObserver = null;
+  function nerdText() {
+    if (nerdObserver) return;
+    nerdTree(document.body);
+    nerdObserver = new MutationObserver((records) => {
+      for (const record of records) {
+        if (record.type === 'characterData') nerdNode(record.target);
+        else for (const node of record.addedNodes) nerdTree(node);
+      }
+    });
+    nerdObserver.observe(document.body, { subtree: true, childList: true, characterData: true });
+  }
+
+  // The way in: three taps (or clicks) in a row on the label of a canteen open now ("Open ·
+  // 42 min") ask whether the visitor studies computer science; "Yes" turns the mode on.
+  const question = document.getElementById('cs-question');
+  const TAPS = 3;
+  const TAP_GAP = 500; // ms at most between two taps
+  let taps = { label: null, count: 0, at: 0 };
+  grid.addEventListener('pointerup', (e) => {
+    if (e.button !== 0 || mode()) return;
+    const label = e.target.closest('.status.open');
+    if (!label || !isToday) return;
+    const now = e.timeStamp;
+    taps = taps.label === label && now - taps.at < TAP_GAP
+      ? { label, count: taps.count + 1, at: now }
+      : { label, count: 1, at: now };
+    if (taps.count < TAPS) return;
+    taps = { label: null, count: 0, at: 0 };
+    window.getSelection()?.removeAllRanges(); // a triple click selects the line
+    askInformatiker();
+  });
+  function askInformatiker() {
+    openSheet(question);
+  }
+  closesSheet(question, document.getElementById('cs-no'));
+  swipeCloses(question);
+  document.getElementById('cs-yes').addEventListener('click', async () => {
+    await closeSheet(question);
+    setMode('informatiker');
+  });
+  // In the mode, its switch in the settings, on: switching it off leaves the mode.
+  document.getElementById('mode-switch').addEventListener('click', (e) => {
+    e.currentTarget.setAttribute('aria-checked', 'false');
+    setMode('');
+  });
+
+  // ---------- The Konami code in the Informatiker mode: Matrix rain ----------
+  // ↑ ↑ ↓ ↓ ← → ← → B A, typed while the mode is on (it doesn't turn the mode on), lets green
+  // words rain down the page for a few seconds: the names of the day's dishes, and one term of
+  // a computer science course to about three of them.
+
+  const KONAMI = ['ArrowUp', 'ArrowUp', 'ArrowDown', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ArrowLeft', 'ArrowRight', 'b', 'a'];
+  const CS_TERMS = ['modus_ponens', 'induction', 'equivalence_relation', 'bijection', 'pigeonhole_principle', 'RSA',
+    'group', 'abelian_group', 'cyclic_group', 'monoid', 'ring', 'field', 'polynomial_ring', 'finite_field', 'GF(p)',
+    'irreducible_polynomial', 'integral_domain', 'homomorphism', 'isomorphism', 'lagranges_theorem', 'eigenvalue',
+    'gaussian_elimination', 'CR_decomposition', 'spectral_theorem', 'null_space', 'column_space', 'span', 'determinant',
+    'orthogonal_projection', 'gram_schmidt', 'least_squares', 'SVD', 'O(n_log_n)', 'mergesort', 'quicksort', 'heap',
+    'AVL_tree', 'dijkstra', 'dynamic_programming', 'invariant', 'master_theorem', 'NullPointerException',
+    'StackOverflowError', 'recursion', 'precondition', 'postcondition', 'hoare_triple', 'EBNF'];
+  const RAIN_MS = 6000;
+  let konami = 0;
+
+  document.addEventListener('keydown', (e) => {
+    if (mode() !== 'informatiker' || e.target.closest?.('input, textarea, select, [contenteditable]')) {
+      konami = 0;
+      return;
+    }
+    const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+    konami = key === KONAMI[konami] ? konami + 1 : (key === KONAMI[0] ? 1 : 0);
+    if (konami === KONAMI.length) {
+      konami = 0;
+      matrixRain();
+    }
+  });
+
+  const shuffled = (list) => {
+    const a = [...list];
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [a[i], a[j]] = [a[j], a[i]];
+    }
+    return a;
+  };
+
+  // rainWords are the words to rain: the day's dishes in random order, with _ for their spaces,
+  // and after every third a term.
+  function rainWords() {
+    const dishes = [...new Set([...document.querySelectorAll('.dish .name-text')]
+      .map((el) => asciiUmlauts(shownText(el, language())).replace(/\s+/g, '_')).filter(Boolean))];
+    const terms = shuffled(CS_TERMS);
+    const words = [];
+    shuffled(dishes).forEach((dish, i) => {
+      words.push(dish);
+      if (i % 3 === 2) words.push(terms[(i / 3 | 0) % terms.length]);
+    });
+    return words.length ? words : terms;
+  }
+
+  function matrixRain() {
+    if (document.getElementById('matrix-rain')) return;
+    const canvas = Object.assign(document.createElement('canvas'), { id: 'matrix-rain' });
+    canvas.setAttribute('aria-hidden', 'true');
+    document.body.append(canvas);
+    const ctx = canvas.getContext('2d');
+    const scale = devicePixelRatio || 1;
+    const width = innerWidth;
+    const height = innerHeight;
+    canvas.width = width * scale;
+    canvas.height = height * scale;
+    ctx.scale(scale, scale);
+    const size = 15;
+    const line = size * 1.15;
+    const styles = getComputedStyle(root);
+    const green = styles.getPropertyValue('--green-mark').trim();
+    const head = root.dataset.theme === 'dark' || (root.dataset.theme !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches)
+      ? '#d8ffe9' : styles.getPropertyValue('--diet-vegan').trim();
+    ctx.font = `600 ${size}px ${styles.getPropertyValue('--font-mono')}`;
+    ctx.textBaseline = 'top';
+
+    const words = rainWords();
+    let next = 0;
+    // A drop is a word falling down a column, its last letter ahead; it starts after delay ms.
+    const drop = (x, delay) => ({
+      x, word: [...words[next++ % words.length]], delay, y: -line, speed: 0.12 + Math.random() * 0.16,
+    });
+    const columns = Math.floor(width / (size * 1.25));
+    const drops = Array.from({ length: columns }, (_, i) => drop(i * size * 1.25 + 4, Math.random() * 1800));
+    const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    let start;
+    function frame(now) {
+      start ??= now;
+      const t = still ? 2500 : now - start;
+      ctx.clearRect(0, 0, width, height);
+      for (const d of drops) {
+        if (t < d.delay) continue;
+        const y = (t - d.delay) * d.speed;
+        // The word's letters stand above its head, fading upwards.
+        d.word.forEach((c, i) => {
+          const from = d.word.length - 1 - i;
+          const cy = y - from * line;
+          if (cy < -line || cy > height) return;
+          ctx.globalAlpha = i === d.word.length - 1 ? 1 : Math.max(0.15, 1 - from / (d.word.length + 2));
+          ctx.fillStyle = i === d.word.length - 1 ? head : green;
+          ctx.fillText(c, d.x, cy);
+        });
+        // Once its last letter is gone below the page, the column takes the next word.
+        if (!still && y - d.word.length * line > height && t < RAIN_MS - 1500) {
+          Object.assign(d, drop(d.x, t + Math.random() * 400));
+        }
+      }
+      ctx.globalAlpha = 1;
+      if (!still && t < RAIN_MS) requestAnimationFrame(frame);
+      else setTimeout(() => {
+        canvas.classList.add('gone');
+        setTimeout(() => canvas.remove(), 700);
+      }, still ? 2500 : 0);
+    }
+    requestAnimationFrame(frame);
+  }
   // Photos that already failed before this script ran.
   for (const img of document.querySelectorAll('.thumb')) {
     if (img.complete && img.naturalWidth === 0) dropPhoto(img);
@@ -1872,6 +2150,9 @@
 
     const going = [...cardsOut, ...dishesOut, ...[...cardsIn, ...dishesIn].map(([, live]) => live).filter(Boolean)];
     const coming = [...cardsIn, ...dishesIn].map(([fresh]) => fresh);
+    // Their photos as the mode wants them, before they load; only now, as old and doc had to be
+    // compared as the server sent them.
+    for (const el of coming) showPhotos(el);
     // Where the dishes that came go, before they leave doc for this page: a page parsed by
     // DOMParser loads no photos, so the photos below couldn't be loaded there.
     const listFor = new Map(dishesIn.filter(([, live]) => !live).map(([fresh]) => [fresh, liveList(fresh)]));
@@ -2079,9 +2360,13 @@
   function showOffline() {
     const saved = Number(body.dataset.saved) || shownAt;
     offlineNotice.hidden = false;
-    setText(document.getElementById('offline-text'), 'offline', new Intl.DateTimeFormat('de-CH', {
-      timeZone: 'Europe/Zurich', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit',
-    }).format(saved).replace(',', ''));
+    setText(document.getElementById('offline-text'), 'offline', mode()
+      ? `${isoDate(saved)}T${new Intl.DateTimeFormat('en-GB', {
+        timeZone: 'Europe/Zurich', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+      }).format(saved)}`
+      : new Intl.DateTimeFormat('de-CH', {
+        timeZone: 'Europe/Zurich', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit',
+      }).format(saved).replace(',', ''));
   }
 
   // Offline, only the days the worker saved can open: any other would wait for a connection
@@ -2136,15 +2421,15 @@
   // day and today has no menus ("No menus for Saturday 31 October. Showing Monday 2 November.").
   function showSavedDayNotice() {
     if (new URL(location.href).searchParams.has('day') || body.dataset.date === zurichDate()) return;
-    const long = (lang, date) => new Intl.DateTimeFormat(lang === 'de' ? 'de-CH' : 'en-GB', {
+    const long = (lang, date) => (mode() ? isoDate(date) : new Intl.DateTimeFormat(lang === 'de' ? 'de-CH' : 'en-GB', {
       timeZone: 'Europe/Zurich', weekday: 'long', day: 'numeric', month: 'long',
-    }).format(date);
+    }).format(date));
     const shown = new Date(`${body.dataset.date}T12:00:00Z`);
     const el = Object.assign(document.createElement('p'), { className: 'notice' });
     el.append(...['en', 'de'].map((lang) => {
       const [first, second] = [long(lang, new Date()), long(lang, shown)];
       return Object.assign(document.createElement('span'), {
-        lang, textContent: (allTexts[lang]?.noMenusToday || '').replace('%s', first).replace('%s', second),
+        lang, textContent: textIn(lang, 'noMenusToday').replace('%s', first).replace('%s', second),
       });
     }));
     offlineNotice.after(el);
@@ -2284,6 +2569,8 @@
   }
 
   showLanguage();
+  showPhotos();
+  if (mode() === 'informatiker') nerdText();
   labelSelects();
   showSettingsSheet();
   showAppSetting();
