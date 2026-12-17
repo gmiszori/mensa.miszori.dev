@@ -184,6 +184,7 @@ type runRow struct {
 	Status                     string
 	Error                      string // ETH's and FOOD2050's errors in full: the table cuts them
 	Manual                     bool   // started under Manage
+	Photo                      bool   // started for a deleted photo
 	Cells                      []cell // ETH, then each menu page: shown when the row is clicked
 }
 
@@ -347,7 +348,7 @@ func (p *Page) runs(snap monitor.Snapshot, page int) runsView {
 	for i := newest; i >= 0 && i > newest-runsPerPage; i-- {
 		r := snap.Runs[i]
 		row := runRow{ID: strconv.FormatInt(r.Start.UnixNano(), 10), Start: r.Start.In(p.Zone).Format("Mon 02.01. 15:04"), Took: duration(r.Took), ETH: "ok", Food2050: r.Food2050,
-			Fetched: r.DetailsFetched, Cached: r.DetailsCached, DFailed: r.DetailsFailed, Status: "good", Manual: r.Manual, Cells: p.cells(r)}
+			Fetched: r.DetailsFetched, Cached: r.DetailsCached, DFailed: r.DetailsFailed, Status: "good", Manual: r.Manual, Photo: r.Photo, Cells: p.cells(r)}
 		if r.ETH != "" {
 			row.ETH = r.ETH
 		} else if !r.Includes(monitor.TargetETH) {

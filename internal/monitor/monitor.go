@@ -117,7 +117,9 @@ type Run struct {
 	// everything: TargetETH and canteens' IDs.
 	Manual bool     `json:"manual,omitempty"`
 	Only   []string `json:"only,omitempty"`
-	ETH    string   `json:"eth,omitempty"` // the error, "" if ETH's menus loaded
+	// Photo: started because a canteen had deleted a photo, to find the one that replaced it.
+	Photo bool   `json:"photo,omitempty"`
+	ETH   string `json:"eth,omitempty"` // the error, "" if ETH's menus loaded
 	// Food2050 is an error of FOOD2050 as a whole ("no menus at all"); errors of single
 	// pages are in Pages.
 	Food2050 string `json:"food2050,omitempty"`

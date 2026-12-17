@@ -113,7 +113,7 @@
     <thead><tr><th scope="col">Started</th><th scope="col" class="num">Took</th><th scope="col">ETH</th><th scope="col" class="num">Pages ok</th><th scope="col" class="num">empty</th><th scope="col" class="num">failed</th><th scope="col" class="num">Details read</th><th scope="col" class="num">cached</th><th scope="col" class="num">failed</th></tr></thead>
     <tbody>
     {{- range .Runs.Rows}}
-      <tr class="run" data-id="{{.ID}}"><td><button type="button" aria-expanded="false"><span class="dot {{.Status}}" aria-hidden="true"></span>{{.Start}}</button>{{if .Manual}} <span class="label">manual</span>{{end}}</td><td class="num">{{.Took}}</td><td class="wrap cut">{{.ETH}}{{if .Food2050}}; FOOD2050: {{.Food2050}}{{end}}</td><td class="num">{{.OK}}</td><td class="num">{{.Empty}}</td><td class="num">{{.Failed}}</td><td class="num">{{.Fetched}}</td><td class="num">{{.Cached}}</td><td class="num">{{.DFailed}}</td></tr>
+      <tr class="run" data-id="{{.ID}}"><td><button type="button" aria-expanded="false"><span class="dot {{.Status}}" aria-hidden="true"></span>{{.Start}}</button>{{if .Manual}} <span class="label">manual</span>{{end}}{{if .Photo}} <span class="label" title="Started by itself: a canteen deleted a photo">photo</span>{{end}}</td><td class="num">{{.Took}}</td><td class="wrap cut">{{.ETH}}{{if .Food2050}}; FOOD2050: {{.Food2050}}{{end}}</td><td class="num">{{.OK}}</td><td class="num">{{.Empty}}</td><td class="num">{{.Failed}}</td><td class="num">{{.Fetched}}</td><td class="num">{{.Cached}}</td><td class="num">{{.DFailed}}</td></tr>
       <tr class="run-pages" hidden><td colspan="9"><div class="run-box">
         {{- if .Error}}
         <p class="run-error">{{.Error}}</p>

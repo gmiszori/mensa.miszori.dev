@@ -23,7 +23,9 @@ Browser ─► proxy ─► Caddy (HTTPS) ─► Mensaplan Zürich ◄───�
    instantly as you type or change settings, and animates opening dishes.
 4. **Photos.** The first request for a photo downloads the original once. It saves a 168 px
    thumbnail and an 828 px wide version in `data/photos/`. Photos of dishes that are no longer
-   on any menu are deleted after each refresh.
+   on any menu are deleted after each refresh. When a FOOD2050 canteen has deleted a photo (404),
+   usually to replace it, its menus are fetched again right away to find the new one, once per
+   deleted photo.
 
 | Directory | What |
 |-----------|------|

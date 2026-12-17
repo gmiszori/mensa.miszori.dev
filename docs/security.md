@@ -38,7 +38,8 @@ What protects the site, its server and its visitors. To report a vulnerability, 
   three times in a row, the next is possible about every 3 minutes, so even a stolen login can't
   flood the sources. Requests without a login are logged at most once a minute.
 - **No accounts, no personal data.** Nothing on the server can be changed from outside:
-  refreshes run on the timer, or when started on the admin page. Responses from the sources are size-limited. The logs leave
+  refreshes run on the timer, when started on the admin page, or once when a photo on the menus
+  turns out to be deleted at its source. Responses from the sources are size-limited. The logs leave
   out visitors' addresses and all request headers, so nothing personal is stored. The same goes
   for `data/monitor.json`: requests are counted by kind of route, status and duration only.
 - **Locked-down containers.** The image holds only the program (distroless, about 20 MB). Both

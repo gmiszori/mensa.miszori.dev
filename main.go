@@ -122,7 +122,6 @@ func run(log *slog.Logger, logs *monitor.LogRing) error {
 		Allowed:     []string{eth.BaseURL + "/images/", food2050.PhotoURL},
 		LogoSources: []string{eth.BaseURL + "/images/"},
 		Log:         log,
-		Gone:        store.ForgetPhoto,
 		Count:       mon.CountPhoto,
 	}
 
@@ -131,6 +130,7 @@ func run(log *slog.Logger, logs *monitor.LogRing) error {
 		Catalog: cat, Store: store, Zone: zurich, Log: log,
 		ETH: ethClient, Food2050: food2050.New(client), Photos: photoHandler, Monitor: mon,
 	}
+	photoHandler.Gone = refresher.PhotoGone
 	refreshDone := make(chan struct{})
 	go func() {
 		refresher.Run(ctx)
