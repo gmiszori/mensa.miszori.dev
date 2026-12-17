@@ -154,7 +154,7 @@
         {{range .Dishes}}
         <li class="dish" data-order="{{.Order}}" data-diet="{{.Diet}}" data-allergens="{{.AllergenIDs}}" data-name="{{.NameEN}}" data-name-de="{{.NameDE}}"
             data-student="{{price .Prices.Student}}" data-staff="{{price .Prices.Staff}}" data-external="{{price .Prices.External}}"
-            {{- if .Nutrition}} data-nutrition="{{.Nutrition}}"{{end}}{{if .PortionGrams}} data-portion-g="{{.PortionGrams}}"{{end}}>
+            {{- if .Nutrition}} data-nutrition="{{.Nutrition}}"{{end}}{{if .PortionGrams}} data-portion-g="{{.PortionGrams}}" data-portion="{{.PortionNutrition}}"{{end}}>
           <details>
             <summary class="dish-row{{if .Photo}} has-photo{{end}}">
               {{if .Photo}}<img class="thumb" src="/photos/{{.Photo}}.jpg" alt="" loading="lazy" width="56" height="56">
@@ -181,10 +181,10 @@
     {{end}}
   </div>
   <!-- app.js fills a copy of these into a dish: the summary when it opens, the list of all
-       values when its "All values" button is tapped. With the "Hide nutrition" setting on, the
-       summary doesn't show, so the list says itself what its values are per. -->
+       values when its "All values" button is tapped. The values are per portion where its weight
+       is known, and the list has those per 100 g beside them; else they are per 100 g. -->
   <template id="nutrition-summary">
-    <dt class="macros-title">{{call .B "nutrition"}} · {{call .B "per100g"}}<span data-portion> ({{call .B "portion"}} <span data-grams></span>)</span></dt>
+    <dt class="macros-title">{{call .B "nutrition"}} · <span data-per="portion">{{call .B "perPortion"}} (<span data-grams></span>)</span><span data-per="100g">{{call .B "per100g"}}</span></dt>
     <dd class="macros">
       <div data-key="energy"><b></b><span>kcal</span></div>
       <div data-key="carbohydrates"><b></b><span>{{call .B "carbs"}}</span></div>
@@ -195,15 +195,15 @@
   <template id="nutrition-list">
     <dd class="nutrition-wrap" hidden>
       <dl class="nutrition">
-        <div class="basis"><dt>{{call .B "per100g"}}<span data-portion> ({{call .B "portion"}} <span data-grams></span>)</span></dt></div>
-        <div data-key="energy"><dt>{{call .B "energy"}}</dt><dd></dd></div>
-        <div data-key="fat"><dt>{{call .B "fat"}}</dt><dd></dd></div>
-        <div data-key="saturates" class="sub"><dt>{{call .B "saturates"}}</dt><dd></dd></div>
-        <div data-key="carbohydrates"><dt>{{call .B "carbohydrates"}}</dt><dd></dd></div>
-        <div data-key="sugars" class="sub"><dt>{{call .B "sugars"}}</dt><dd></dd></div>
-        <div data-key="fibre"><dt>{{call .B "fibre"}}</dt><dd></dd></div>
-        <div data-key="protein"><dt>{{call .B "protein"}}</dt><dd></dd></div>
-        <div data-key="salt"><dt>{{call .B "salt"}}</dt><dd></dd></div>
+        <div class="basis"><dt></dt><dd data-per="portion">{{call .B "perPortion"}}<br><span data-grams></span></dd><dd data-per="100g">{{call .B "per100g"}}</dd></div>
+        <div data-key="energy"><dt>{{call .B "energy"}}</dt><dd data-per="portion"></dd><dd data-per="100g"></dd></div>
+        <div data-key="fat"><dt>{{call .B "fat"}}</dt><dd data-per="portion"></dd><dd data-per="100g"></dd></div>
+        <div data-key="saturates" class="sub"><dt>{{call .B "saturates"}}</dt><dd data-per="portion"></dd><dd data-per="100g"></dd></div>
+        <div data-key="carbohydrates"><dt>{{call .B "carbohydrates"}}</dt><dd data-per="portion"></dd><dd data-per="100g"></dd></div>
+        <div data-key="sugars" class="sub"><dt>{{call .B "sugars"}}</dt><dd data-per="portion"></dd><dd data-per="100g"></dd></div>
+        <div data-key="fibre"><dt>{{call .B "fibre"}}</dt><dd data-per="portion"></dd><dd data-per="100g"></dd></div>
+        <div data-key="protein"><dt>{{call .B "protein"}}</dt><dd data-per="portion"></dd><dd data-per="100g"></dd></div>
+        <div data-key="salt"><dt>{{call .B "salt"}}</dt><dd data-per="portion"></dd><dd data-per="100g"></dd></div>
       </dl>
     </dd>
   </template>

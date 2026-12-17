@@ -121,11 +121,58 @@ inEachBrowser((t) => {
     }
   });
 
+  // The dish opened by openWithNutrition.
+  const opened = '.dish[data-nutrition] details[open]';
+  const openWithNutrition = async (page, selector) => {
+    await page.evaluate((selector) => [...document.querySelectorAll(`${selector} .dish-row`)].find((row) => row.offsetParent).click(), selector);
+    await page.waitForFunction(([opened, selector]) => {
+      const details = document.querySelector(opened);
+      return details?.closest('.dish').matches(selector) && !details.getAttribute('style') && document.querySelectorAll('.dish details[open]').length === 1;
+    }, [opened, selector]);
+  };
+  const tapNutrition = async (page, open) => {
+    await page.evaluate((opened) => document.querySelector(`${opened} [data-nutrition-toggle]`).click(), opened);
+    await page.waitForFunction(([opened, open]) => {
+      const wrap = document.querySelector(`${opened} .nutrition-wrap`);
+      return wrap.getAnimations().length === 0 && wrap.hidden === !open;
+    }, [opened, open]);
+  };
+
+  test('an opened dish shows its nutrition per portion where the weight is known, else per 100 g', async () => {
+    const s = await openSite(t);
+    const texts = (selector) => s.page.$$eval(`${opened} ${selector}`, (els) => els.filter((el) => el.checkVisibility()).map((el) => el.innerText.trim().replace(/\s+/g, ' ')));
+    try {
+      await openWithNutrition(s.page, '.dish[data-portion]');
+      assert.match((await texts('.macros-title'))[0], /^(Nutrition · per portion|Nährwerte · pro Portion) \(350 g\)$/);
+      // From the exact values: 130.4 kcal per 100 g are 456 in 350 g, not 455.
+      assert.deepEqual(await texts('.macros b'), ['456', '52.5 g', '15.8 g', '21 g']);
+      await tapNutrition(s.page, true);
+      const rows = await texts('.nutrition > div');
+      assert.match(rows[0], /^(per portion 350 g per 100 g|pro Portion 350 g pro 100 g)$/);
+      assert.match(rows[1], / 456 kcal 1908 kJ 130 kcal 544 kJ$/);
+      assert.match(rows[2], / 15\.8 g 4\.5 g$/);
+      assert.equal(rows.length, 8, 'fibre, which is not published, has no row');
+      // Nothing is cut off or runs into the next column on a phone.
+      assert.equal(await s.page.$$eval(`${opened} .nutrition :is(dt, dd)`, (cells) => cells.filter((cell) => cell.scrollWidth > cell.clientWidth + 1).length), 0);
+
+      await openWithNutrition(s.page, '.dish[data-nutrition]:not([data-portion])');
+      assert.match((await texts('.macros-title'))[0], /^(Nutrition · per 100 g|Nährwerte · pro 100 g)$/);
+      assert.deepEqual(await texts('.macros b'), ['130', '15 g', '4.5 g', '6 g']);
+      await tapNutrition(s.page, true);
+      const single = await texts('.nutrition > div');
+      assert.match(single[0], / 130 kcal · 544 kJ$/);
+      assert.equal(single.length, 7);
+      assert.deepEqual(s.errors, []);
+    } finally {
+      await s.close();
+    }
+  });
+
   test('"Hide nutrition" leaves an opened dish its values behind a button; off, they show as before', async () => {
     const s = await openSite(t);
-    // What an opened dish with nutrition values shows of them.
-    const shown = () => s.page.evaluate(() => {
-      const details = document.querySelector('.dish[data-nutrition] details[open]');
+    // What the opened dish shows of its values.
+    const shown = () => s.page.evaluate((opened) => {
+      const details = document.querySelector(opened);
       const visible = (selector) => [...details.querySelectorAll(selector)].some((el) => el.checkVisibility());
       return {
         summary: visible('.macros') || visible('.macros-title'),
@@ -133,47 +180,34 @@ inEachBrowser((t) => {
         basis: visible('.nutrition .basis'),
         button: details.querySelector('[data-nutrition-toggle]').innerText.trim(),
       };
-    });
-    const openDish = async () => {
-      await s.page.evaluate(() => [...document.querySelectorAll('.dish[data-nutrition] .dish-row')].find((row) => row.offsetParent).click());
-      await s.page.waitForFunction(() => {
-        const details = document.querySelector('.dish[data-nutrition] details[open]');
-        return details && !details.getAttribute('style');
-      });
-    };
-    const tap = async (open) => {
-      await s.page.evaluate(() => document.querySelector('details[open] [data-nutrition-toggle]').click());
-      await s.page.waitForFunction((open) => {
-        const wrap = document.querySelector('details[open] .nutrition-wrap');
-        return wrap.getAnimations().length === 0 && wrap.hidden === !open;
-      }, open);
-    };
+    }, opened);
+    const dish = '.dish[data-nutrition]:not([data-portion])';
     try {
       // Off by default: the summary shows, and the button opens the list of all values.
       assert.equal(await s.page.getAttribute('[data-setting="hideNutrition"]', 'aria-checked'), 'false');
-      await openDish();
+      await openWithNutrition(s.page, dish);
       const before = await shown();
       assert.deepEqual({ ...before, button: '' }, { summary: true, list: false, basis: false, button: '' });
       assert.match(before.button, /^(All values|Alle Werte)$/);
-      await tap(true);
+      await tapNutrition(s.page, true);
       assert.deepEqual({ ...await shown(), button: '' }, { summary: true, list: true, basis: false, button: '' });
-      await tap(false);
+      await tapNutrition(s.page, false);
 
       // Turned on, it applies to the open dish at once, and after a reload.
       await s.page.evaluate(() => document.querySelector('[data-setting="hideNutrition"]').click());
       for (const reload of [false, true]) {
         if (reload) {
           await s.page.reload();
-          await openDish();
+          await openWithNutrition(s.page, dish);
         }
         const hidden = await shown();
         assert.deepEqual({ ...hidden, button: '' }, { summary: false, list: false, basis: false, button: '' });
         assert.match(hidden.button, /^(Nutrition|Nährwerte)$/);
-        await tap(true);
+        await tapNutrition(s.page, true);
         const all = await shown();
         assert.deepEqual({ ...all, button: '' }, { summary: false, list: true, basis: true, button: '' });
         assert.match(all.button, /^(Hide values|Werte ausblenden)$/);
-        await tap(false);
+        await tapNutrition(s.page, false);
         assert.equal((await shown()).list, false);
       }
       assert.deepEqual(s.errors, []);

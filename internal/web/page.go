@@ -78,8 +78,9 @@ type dishView struct {
 	Photo             string
 	Order             int // position on the source's menu
 	// Nutrition values per 100 g for app.js, see nutrients; "" when the source published
-	// none. PortionGrams is the portion's weight, "" when unknown.
-	Nutrition, PortionGrams string
+	// none. PortionGrams is the portion's weight and PortionNutrition the values in all of it,
+	// both "" when the weight is unknown (ETH doesn't publish it).
+	Nutrition, PortionNutrition, PortionGrams string
 }
 
 // buildPage decides which day and meal to show and turns the store's data into pageData.
@@ -232,6 +233,7 @@ func (s *Server) canteenView(c catalog.Canteen, day menu.Day) canteenView {
 				dv.Nutrition = nutrients(n.Per100g)
 				if n.PortionGrams > 0 {
 					dv.PortionGrams = strconv.FormatFloat(math.Round(n.PortionGrams), 'f', -1, 64)
+					dv.PortionNutrition = nutrients(n.InPortion())
 				}
 			}
 			out.Dishes = append(out.Dishes, dv)

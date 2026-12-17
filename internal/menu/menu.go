@@ -43,6 +43,15 @@ type Nutrition struct {
 	PortionGrams float64   `json:"portionGrams,omitempty"`
 }
 
+// InPortion returns the values in the whole portion. Its weight must be known.
+func (n *Nutrition) InPortion() Nutrients {
+	out := make(Nutrients, len(n.Per100g))
+	for key, v := range n.Per100g {
+		out[key] = v * n.PortionGrams / 100
+	}
+	return out
+}
+
 // Nutrients maps a nutrient (one of NutrientKeys) to its amount: energy in kcal, the others
 // in grams. Nutrients the source didn't publish are missing.
 type Nutrients map[string]float64
