@@ -367,7 +367,7 @@
     <thead><tr><th scope="col">Source</th><th scope="col">Latest result</th><th scope="col"><span class="sr-only">Action</span></th></tr></thead>
     <tbody>
     {{- range .Targets}}
-      <tr data-id="{{.ID}}" data-row="{{.ID}}"{{if .Failed}} data-failed{{end}}><td>{{.Name}}</td><td class="wrap">{{if .Failed}}<details class="long" data-id="{{.ID}}"><summary><span class="result status closed">{{.Text}}</span></summary></details>{{else}}<span class="result{{if .Status}} status {{.Status}}{{end}}">{{.Text}}</span>{{end}}{{if .When}} <span class="muted when">{{.When}}</span>{{end}}</td><td class="num"><button class="btn" type="button" data-do="refresh" data-target="{{.ID}}" aria-label="Fetch {{.Name}} again">Fetch again</button></td></tr>
+      <tr data-id="{{.ID}}" data-row="{{.ID}}"{{if .Failed}} data-failed{{end}}><td>{{.Name}}</td><td class="wrap">{{if .Long}}<details class="long" data-id="{{.ID}}"><summary><span class="result status {{.Status}}">{{.Text}}</span></summary></details>{{else}}<span class="result{{if .Status}} status {{.Status}}{{end}}">{{.Text}}</span>{{end}}{{if .When}} <span class="muted when">{{.When}}</span>{{end}}</td><td class="num"><button class="btn" type="button" data-do="refresh" data-target="{{.ID}}" aria-label="Fetch {{.Name}} again">Fetch again</button></td></tr>
     {{- end}}
     </tbody>
   </table>

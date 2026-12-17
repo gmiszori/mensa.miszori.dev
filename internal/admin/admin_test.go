@@ -452,6 +452,20 @@ func TestManage(t *testing.T) {
 	if got, want := now(), "eth=failed: timeout; a=failed: why; b=no dishes for dinner in any week; new=not fetched yet"; got != want {
 		t.Errorf("targets: %s, want %s", got, want)
 	}
+	// ETH's row says how the portions' weights went too; without them, ETH hasn't failed.
+	for _, c := range []struct {
+		portions monitor.Portions
+		want     target
+	}{
+		{monitor.Portions{Dishes: 242, Found: 230}, target{Status: "open", Text: "ok, portion weights for 230 of 242 dishes"}},
+		{monitor.Portions{Dishes: 242, Err: "no session"}, target{Status: "warn", Text: "menus ok, portion weights failed: no session", Long: true}},
+		{monitor.Portions{}, target{Status: "open", Text: "ok"}}, // no menus with values, in the holidays
+	} {
+		got := p.targets(monitor.Snapshot{Runs: []monitor.Run{{Start: ago(1), Portions: &c.portions}}}, time.Now())[0]
+		if got.Status != c.want.Status || got.Text != c.want.Text || got.Long != c.want.Long || got.Failed {
+			t.Errorf("ETH with %+v: %+v", c.portions, got)
+		}
+	}
 
 	post := func(path, target string, header ...string) int {
 		r := httptest.NewRequest(http.MethodPost, path, strings.NewReader("target="+target))

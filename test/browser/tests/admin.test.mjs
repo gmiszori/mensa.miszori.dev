@@ -325,6 +325,10 @@ inEachBrowser((t) => {
       assert.deepEqual(await s.page.$$eval(`${cells}.good`, (all) => all.map((c) => c.dataset.name)), fetched);
       assert.equal(await s.page.locator(`${cells}.none`).count(), 1 + menuPages.length - fetched.length); // ETH has a cell too
 
+      // ETH's button reads the portions' weights too, and its row says how that went.
+      await s.page.click('#manage button[data-target="eth"]');
+      await finished('ETH (all canteens, portion weights): ok, portion weights for 230 of 242 dishes');
+
       await s.page.click('#manage button[data-target="all"]');
       await finished('Done: nothing is failing');
       // With a refresh running already, the page says so once loaded, and offers the buttons after.

@@ -186,6 +186,9 @@ func (f *fetcher) Fetch(only []string) error {
 		defer f.busy.Store(false)
 		run := monitor.Run{Start: time.Now(), Manual: true, Only: only, Took: 500 * time.Millisecond}
 		time.Sleep(run.Took)
+		if run.Includes(monitor.TargetETH) {
+			run.Portions = &monitor.Portions{Dishes: 242, Found: 230}
+		}
 		for _, c := range f.catalog.Canteens {
 			for _, p := range c.Food2050 {
 				if run.Includes(c.ID) {

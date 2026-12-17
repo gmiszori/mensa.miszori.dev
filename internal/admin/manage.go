@@ -2,6 +2,7 @@ package admin
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"slices"
 	"strconv"
@@ -33,6 +34,7 @@ type target struct {
 	Text     string // how its latest fetch went
 	When     string
 	Failed   bool
+	Long     bool // Text names an error, which can be long: it opens when clicked
 }
 
 // targets lists everything that can be fetched, with how its latest fetch went.
@@ -45,14 +47,20 @@ func (p *Page) targets(snap monitor.Snapshot, now time.Time) []target {
 			}
 			if status, text := result(r); status != "" {
 				t.Status, t.Text, t.When, t.Failed = status, text, when(r.Start.In(p.Zone), now), status == "closed"
+				t.Long = strings.Contains(text, "failed: ")
 				break
 			}
 		}
 		return t
 	}
-	out := []target{latest(target{ID: monitor.TargetETH, Name: "ETH (all canteens)"}, func(r monitor.Run) (string, string) {
-		if r.ETH != "" {
+	out := []target{latest(target{ID: monitor.TargetETH, Name: "ETH (all canteens, portion weights)"}, func(r monitor.Run) (string, string) {
+		switch {
+		case r.ETH != "":
 			return "closed", "failed: " + r.ETH
+		case r.Portions != nil && r.Portions.Err != "":
+			return "warn", "menus ok, portion weights failed: " + r.Portions.Err
+		case r.Portions != nil && r.Portions.Dishes > 0:
+			return "open", fmt.Sprintf("ok, portion weights for %d of %d dishes", r.Portions.Found, r.Portions.Dishes)
 		}
 		return "open", "ok"
 	})}
