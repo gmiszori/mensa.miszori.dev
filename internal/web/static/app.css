@@ -434,13 +434,16 @@ html.loading #starred-hits, html.loading #hidden-count { display: none; }
 .sk-line.short { width: 70%; height: 12px; }
 @keyframes shimmer { from { background-position: 100% 0; } to { background-position: 0 0; } }
 /* The project's footer: where the menus come from, and the endorsement "by miszori.dev". It
-   sits at the bottom of the window when the menus are shorter than it. */
-.site-footer { margin-top: auto; font-size: 14px; color: var(--text-sub); }
-/* The "Remove footer" setting (boot.js sets html[data-no-footer] before anything is drawn).
-   The page then ends with just the day picker's button's height and its distance from the
-   screen's edge, so the last dish's star (at the right of its last line) comes clear of it. */
+   sits at the bottom of the window when the menus are shorter than it.
+   The page ends with the day picker's button's height and its distance from the screen's edge
+   (--dock-room), so at the end of the page the footer stands above the floating buttons. */
+:root { --dock-room: calc(56px + env(safe-area-inset-bottom, 0px)); }
+.site-footer { margin-top: auto; padding-bottom: var(--dock-room); font-size: 14px; color: var(--text-sub); }
+/* The "Remove footer" setting (boot.js sets html[data-no-footer] before anything is drawn): the
+   same room then follows the menus, so the last dish's star (at the right of its last line)
+   comes clear of the button. */
 html[data-no-footer] .site-footer { display: none; }
-html[data-no-footer] main { padding-bottom: calc(56px + env(safe-area-inset-bottom, 0px)); }
+html[data-no-footer] main { padding-bottom: var(--dock-room); }
 .footer-inner {
   display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px 16px;
   padding-top: 18px; padding-bottom: 18px;
@@ -449,7 +452,7 @@ html[data-no-footer] main { padding-bottom: calc(56px + env(safe-area-inset-bott
 .endorse { display: inline-flex; align-items: center; gap: 8px; margin-left: auto; white-space: nowrap; }
 /* On phones the text takes more than one line, so both parts are centred, one under the other. */
 @media (max-width: 699px) {
-  .footer-inner { flex-direction: column; text-align: center; padding-bottom: 40px; }
+  .footer-inner { flex-direction: column; text-align: center; }
   .endorse { margin-left: 0; }
 }
 .endorse a { color: var(--text); font-weight: 600; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }

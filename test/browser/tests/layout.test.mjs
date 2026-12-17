@@ -2,7 +2,7 @@
 // top bar, and the photos on the first screen.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { DESKTOP, inEachBrowser, openSite, switchTo } from './helpers.mjs';
+import { DESKTOP, inEachBrowser, openSite, PHONE, switchTo } from './helpers.mjs';
 
 // The columns: how many, how many cards in each, and how tall each is.
 const columns = (page) => page.$$eval('#canteens > .column', (cols) => cols.map((col) => ({
@@ -66,6 +66,27 @@ inEachBrowser((t) => {
       assert.deepEqual(s.errors, []);
     } finally {
       await s.close();
+    }
+  });
+
+  test('at the end of the page, the floating buttons cover nothing of the footer', async () => {
+    for (const device of [PHONE, DESKTOP]) {
+      const s = await openSite(t, device);
+      try {
+        await switchTo(s.page, s.days[1]); // another day than today: "Back to today" floats too
+        const { footer, buttons } = await s.page.evaluate(() => {
+          window.scrollTo(0, document.documentElement.scrollHeight);
+          const box = (el) => el.getBoundingClientRect();
+          return {
+            footer: Math.max(...[...document.querySelector('.footer-inner').children].map((el) => box(el).bottom)),
+            buttons: Math.min(box(document.getElementById('when')).top, box(document.getElementById('back-today')).top),
+          };
+        });
+        assert.ok(footer <= buttons, `the footer ends at ${footer}px, the buttons start at ${buttons}px`);
+        assert.deepEqual(s.errors, []);
+      } finally {
+        await s.close();
+      }
     }
   });
 
