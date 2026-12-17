@@ -161,7 +161,7 @@ var texts = map[string]map[string]string{
 		"noLimit":         "Kein Limit",
 		"setOverBelow":    "Gerichte über dem Budget unten zeigen",
 		"overBudget":      "Über dem Budget",
-		"setCampuses":     "Meine Campusse",
+		"setCampuses":     "Meine Campus",
 		"setDiet":         "Ernährung",
 		"dietAll":         "Alle",
 		"setOpenNow":      "Nur jetzt geöffnete Mensen",
