@@ -41,7 +41,8 @@ What protects the site, its server and its visitors. To report a vulnerability, 
   refreshes run on the timer, when started on the admin page, or once when a photo on the menus
   turns out to be deleted at its source. Responses from the sources are size-limited. The logs leave
   out visitors' addresses and all request headers, so nothing personal is stored. The same goes
-  for `data/monitor.json`: requests are counted by kind of route, status and duration only.
+  for the saved warnings and errors (`data/logs/`) and for `data/monitor.json`:
+  requests are counted by kind of route, status and duration only.
 - **Locked-down containers.** The image holds only the program (distroless, about 20 MB). Both
   containers run as unprivileged users on a read-only filesystem with a memory limit, without
   Linux capabilities (Caddy keeps only the one to listen on ports 80 and 443), and can't gain

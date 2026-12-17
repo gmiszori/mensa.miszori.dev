@@ -179,6 +179,8 @@ type fileData struct {
 type Monitor struct {
 	Log  *slog.Logger // optional: gets errors saving the data
 	Logs *LogRing     // optional: the latest warnings and errors, shown on the admin page
+	// LogFiles, if set, has the saved warnings and errors: Run deletes the old ones.
+	LogFiles *LogFiles
 
 	path string
 	zone *time.Location
@@ -424,6 +426,11 @@ func (m *Monitor) Run(ctx context.Context) {
 func (m *Monitor) saveAndLog() {
 	if err := m.Save(); err != nil && m.Log != nil {
 		m.Log.Error("saving monitor data failed", "err", err)
+	}
+	if m.LogFiles != nil {
+		if err := m.LogFiles.Prune(); err != nil && m.Log != nil {
+			m.Log.Error("deleting old log files failed", "err", err)
+		}
 	}
 }
 

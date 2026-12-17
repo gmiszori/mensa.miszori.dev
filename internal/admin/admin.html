@@ -89,7 +89,7 @@
   {{if .Logs}}
   <div class="scroll">
   <table class="data">
-    <caption>Since the last start, newest first. Alike ones of the same time share a line: click it for each of them. (All of them: <code>docker compose logs mensaplan</code>)</caption>
+    <caption>Since the last start, newest first. Alike ones of the same time share a line: click it for each of them. (Those of the last 30 days are saved in <code>data/logs</code>.)</caption>
     <thead><tr><th scope="col">Time</th><th scope="col">Level</th><th scope="col">Message</th></tr></thead>
     <tbody>
     {{- range .Logs}}
