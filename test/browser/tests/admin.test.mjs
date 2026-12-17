@@ -1,4 +1,4 @@
-// The admin page's charts (internal/admin/admin.js): drawn from /admin/data.json, and zoomed
+// The admin page's charts (internal/admin/app/): drawn from /admin/data.json, and zoomed
 // and scrolled together.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';

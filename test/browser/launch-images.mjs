@@ -2,7 +2,7 @@
 // iPhone shows while the site, added to the home screen, starts. iOS only shows one whose size
 // is exactly the screen's, in pixels, so there is one per iPhone screen size, in portrait, and
 // for light and dark mode. The server links every image in the folder, reading the size from
-// its name (see launchImages in server.go).
+// its name (see launchImages in static.go).
 //
 // Run it again when the design changes or a new iPhone brings a new screen size:
 //   npm run launch-images   # CHROME_PATH=/path/to/chrome npm run launch-images

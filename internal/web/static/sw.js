@@ -28,7 +28,7 @@
 const HOUR = 60 * 60 * 1000;
 const PAGES = 'mp-pages';
 const PHOTOS = 'mp-photos';
-const STATIC_PREFIX = 'mp-static-'; // + the static files' version, see staticVersion in server.go
+const STATIC_PREFIX = 'mp-static-'; // + the static files' version, see staticVersion in static.go
 
 // Every download this worker makes for saving gets SAVE_WAIT at most, and is read to the end
 // before it goes into a cache (see download). In flight mode, iPhones don't fail a request but
@@ -277,7 +277,7 @@ async function refreshPage(day) {
 
 // menusChanged says whether a newer copy of a page shows other menus than the copy shown: a
 // changed dish, a photo that came later, other days in the picker (see menusHash in
-// server.go). A newer version of the site alone (a deploy) doesn't count: app.js would have to
+// hashes.go). A newer version of the site alone (a deploy) doesn't count: app.js would have to
 // load the page again, just as it opened. The copy shown stays, and the newer one, saved now,
 // opens on the next start. Copies saved before pages had data-menus are compared by content.
 const menusOf = (html) => html.match(/<body[^>]*?\sdata-menus="([0-9a-f]+)"/)?.[1];
@@ -309,7 +309,7 @@ async function savePhoto(photos, url) {
 }
 
 // The version of the static files a page uses: the ?v= of its links, see staticVersion in
-// server.go.
+// static.go.
 const versionOf = (html) => html.match(/\/static\/app\.js\?v=([0-9a-f]+)/)?.[1];
 
 // pageVersions maps each saved day to the version of the static files its page uses and when
@@ -348,7 +348,7 @@ async function saveStatic(html) {
   if (!version) return false;
   const name = STATIC_PREFIX + version;
   const cache = await caches.open(name);
-  // Not the launch images (see launchImages in server.go): the page doesn't show them, and
+  // Not the launch images (see launchImages in static.go): the page doesn't show them, and
   // there are some 24.
   const urls = new Set((html.match(/\/static\/[^"'\s]+/g) || [])
     .filter((path) => !path.startsWith('/static/launch/'))

@@ -2,6 +2,8 @@ package photos
 
 import (
 	"context"
+	"fmt"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -116,4 +118,58 @@ func (h *Handler) logDrawing(key string, large bool, err error) {
 	if h.Log != nil {
 		h.Log.Error("drawing photo as ASCII art failed", "key", key, "large", large, "err", err)
 	}
+}
+
+// serveASCII answers /photos/<name>.png: a photo drawn as ASCII art (see ASCIISuffix). One that
+// DrawASCII hasn't drawn yet is drawn now, from the saved photo, and saved for the next requests.
+func (h *Handler) serveASCII(w http.ResponseWriter, r *http.Request, name string) {
+	key, large, ok := asciiKey(name)
+	if !ok || !validKey(key) || h.ASCII == nil {
+		http.NotFound(w, r)
+		return
+	}
+	path := h.asciiPath(key, large)
+	if _, err := os.Stat(path); err != nil {
+		src := h.photoPath(key, large)
+		if !h.available(w, r, key, src) {
+			return
+		}
+		if err := h.draw(src, path, large); err != nil {
+			h.logDrawing(key, large, err)
+			http.Error(w, "photo unavailable", http.StatusBadGateway)
+			return
+		}
+	}
+	w.Header().Set("Cache-Control", "public, max-age=2592000, immutable")
+	http.ServeFile(w, r, path)
+}
+
+// draw has ASCII draw src into dst, one photo at a time. It draws into a temporary file first,
+// so a half-written one is never served, and not at all if another request has drawn it
+// meanwhile.
+func (h *Handler) draw(src, dst string, large bool) (err error) {
+	h.drawing.Lock()
+	defer h.drawing.Unlock()
+	if _, err := os.Stat(dst); err == nil {
+		return nil
+	}
+	defer func() {
+		if p := recover(); p != nil {
+			err = fmt.Errorf("drawing %s: %v", src, p)
+		}
+	}()
+	tmp := fmt.Sprintf("%s.%d.tmp", dst, time.Now().UnixNano())
+	if err := h.ASCII(src, tmp, large); err != nil {
+		_ = os.Remove(tmp)
+		return err
+	}
+	return os.Rename(tmp, dst)
+}
+
+// asciiKey reads the name of a photo drawn as ASCII art without its ".png": "<key>-ascii2" or
+// "<key>-ascii2-large". ok is false for any other name, an earlier ASCIISuffix's included.
+func asciiKey(name string) (key string, large, ok bool) {
+	name, large = strings.CutSuffix(name, "-large")
+	key, ok = strings.CutSuffix(name, ASCIISuffix)
+	return key, large, ok
 }

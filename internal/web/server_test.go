@@ -14,6 +14,7 @@ import (
 
 	"mensaplan/internal/catalog"
 	"mensaplan/internal/menu"
+	"mensaplan/internal/script"
 )
 
 func TestPastDayRedirects(t *testing.T) {
@@ -532,7 +533,7 @@ func TestStaticFiles(t *testing.T) {
 		file, kind string
 		changed    bool
 	}{
-		"/static/app.js":       {"static/app.js", "text/javascript; charset=utf-8", true},
+		"/static/app.js":       {"app", "text/javascript; charset=utf-8", true},
 		"/static/boot.js":      {"static/boot.js", "text/javascript; charset=utf-8", true},
 		"/sw.js":               {"static/sw.js", "text/javascript; charset=utf-8", true},
 		"/static/app.css":      {"static/app.css", "text/css; charset=utf-8", true},
@@ -543,9 +544,11 @@ func TestStaticFiles(t *testing.T) {
 		if w.Code != http.StatusOK || w.Header().Get("Content-Type") != c.kind {
 			t.Errorf("%s: status %d, %s; want 200, %s", path, w.Code, w.Header().Get("Content-Type"), c.kind)
 		}
-		raw, err := files.ReadFile(c.file)
-		if err != nil {
-			t.Fatal(err)
+		var raw []byte
+		if c.file == "app" { // joined from its parts
+			raw = script.Join(files, "app", appParts)
+		} else if raw, _ = files.ReadFile(c.file); raw == nil {
+			t.Fatalf("no %s", c.file)
 		}
 		if c.changed != (w.Body.Len() < len(raw)) || !c.changed && w.Body.String() != string(raw) {
 			t.Errorf("%s: %d bytes of %d", path, w.Body.Len(), len(raw))
