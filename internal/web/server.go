@@ -57,6 +57,13 @@ type Server struct {
 	page    *template.Template
 	version string        // changes whenever a static file changes; see staticVersion
 	launch  []launchImage // see launchImages
+
+	days struct { // the last answer of dayHashes, see there
+		sync.Mutex
+		today   string
+		changes uint64
+		hashes  map[string]string
+	}
 }
 
 // Handler returns the router with all routes.
@@ -409,13 +416,27 @@ var programVersion = sync.OnceValue(func() string {
 // saved copies with one small request instead of downloading each page again. Neither
 // browsers nor Cloudflare keep it: it must be current.
 func (s *Server) dayHashes(w http.ResponseWriter, r *http.Request) {
-	now := time.Now().In(s.Zone)
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, s.currentHashes(time.Now().In(s.Zone)))
+}
+
+// currentHashes is the hash of each day's page, by day. Every open page asks for them every 10
+// seconds (see probe in app.js), and working them out means building every page, so they are
+// kept until the menus or the date change: a running server's hashes depend on nothing else.
+func (s *Server) currentHashes(now time.Time) map[string]string {
+	s.days.Lock()
+	defer s.days.Unlock()
+	// Read before the menus: if they change meanwhile, the next request works them out again.
+	today, changes := now.Format(time.DateOnly), s.Store.Changes()
+	if s.days.hashes != nil && s.days.today == today && s.days.changes == changes {
+		return s.days.hashes
+	}
 	hashes := map[string]string{}
-	for _, d := range s.offered(now.Format(time.DateOnly)) {
+	for _, d := range s.offered(today) {
 		hashes[d] = s.buildPage(pageLang, d, "", now).Hash
 	}
-	w.Header().Set("Cache-Control", "no-store")
-	writeJSON(w, hashes)
+	s.days.today, s.days.changes, s.days.hashes = today, changes, hashes
+	return hashes
 }
 
 // canteenView prepares one canteen's menu in both languages. Every dish is included: app.js
