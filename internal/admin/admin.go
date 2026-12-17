@@ -468,6 +468,7 @@ var usageFields = []struct{ name, label string }{
 	{"search", "Search bar"},
 	{"openAll", "Expanded dishes"},
 	{"noFooter", "Footer removed"},
+	{"informatiker", "Informatiker mode"},
 }
 
 // shownValues are the values of a field that the table shows: all but "no".

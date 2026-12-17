@@ -2649,6 +2649,7 @@
       search: yesNo(settings.search === true),
       openAll: yesNo(settings.openAll === true),
       noFooter: yesNo(settings.noFooter === true),
+      informatiker: yesNo(mode() === 'informatiker'),
     };
     const sent = navigator.sendBeacon('/api/stats', new Blob([JSON.stringify(report)], { type: 'application/json' }));
     if (!sent) {
