@@ -4,7 +4,7 @@
 // The photo is scaled down to one pixel per character. Each character then takes that pixel's
 // colour, and its brightness picks how dense a character it is, from = to @. The characters
 // are drawn in cells of 14 by 28 pixels, and the picture is scaled down to the width of the
-// photo it stands for.
+// photo it stands for. It is saved with a palette of 256 colours (see paletted).
 //
 // Before that, the photo's colours are made stronger and its dark parts lighter: otherwise dark
 // food (a steak, say) turns into faint characters on the dark background, and the colours of
@@ -115,7 +115,7 @@ func Draw(src, dst string, large bool) error {
 	if err != nil {
 		return err
 	}
-	if err := png.Encode(g, out); err != nil {
+	if err := png.Encode(g, paletted(out)); err != nil {
 		g.Close()
 		return err
 	}

@@ -82,3 +82,41 @@ func TestDraw(t *testing.T) {
 		}
 	}
 }
+
+// The palette keeps each pixel close to its colour, also a rare one far from all others, and a
+// picture with few colours keeps them exactly.
+func TestPaletted(t *testing.T) {
+	smooth := image.NewRGBA(image.Rect(0, 0, 200, 100))
+	for y := range 100 {
+		for x := range 200 {
+			smooth.SetRGBA(x, y, color.RGBA{uint8(x), uint8(x / 2), uint8(2 * y), 255})
+		}
+	}
+	smooth.SetRGBA(7, 7, color.RGBA{0, 255, 0, 255})
+	few := image.NewRGBA(image.Rect(0, 0, 30, 10))
+	for i := range 300 {
+		few.SetRGBA(i%30, i/30, []color.RGBA{background, {200, 40, 30, 255}, {255, 255, 255, 255}}[i%3])
+	}
+	for _, c := range []struct {
+		name string
+		img  *image.RGBA
+		most int // how far a channel may be off
+	}{{"smooth", smooth, 24}, {"few colours", few, 0}, {"one pixel", image.NewRGBA(image.Rect(0, 0, 1, 1)), 0}, {"no pixels", image.NewRGBA(image.Rectangle{}), 0}} {
+		out := paletted(c.img)
+		if out.Rect != c.img.Rect || len(out.Palette) > maxColors {
+			t.Errorf("%s: %v with %d colours", c.name, out.Rect, len(out.Palette))
+		}
+		off := 0
+		for y := range c.img.Rect.Dy() {
+			for x := range c.img.Rect.Dx() {
+				want, got := c.img.RGBAAt(x, y), out.At(x, y).(color.RGBA)
+				for _, d := range []int{int(want.R) - int(got.R), int(want.G) - int(got.G), int(want.B) - int(got.B)} {
+					off = max(off, d, -d)
+				}
+			}
+		}
+		if off > c.most {
+			t.Errorf("%s: a channel is off by %d, want at most %d", c.name, off, c.most)
+		}
+	}
+}

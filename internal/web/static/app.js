@@ -1806,10 +1806,10 @@
   // ---------- modes ----------
 
   // In a mode, the dish photos show as ASCII art the server draws from them (see ASCIISuffix in
-  // photos.go): /photos/<key>-ascii1.png in place of /photos/<key>.jpg, and
-  // /photos/<key>-ascii1-large.png in place of /photos/<key>-large3.jpg. Each photo keeps its
+  // photos.go): /photos/<key>-ascii2.png in place of /photos/<key>.jpg, and
+  // /photos/<key>-ascii2-large.png in place of /photos/<key>-large3.jpg. Each photo keeps its
   // own address in data-photo-src, to go back to it.
-  const ASCII_SUFFIX = '-ascii1';
+  const ASCII_SUFFIX = '-ascii2';
   const asciiURL = (url) => url.replace(/\/photos\/([0-9a-f]+)(-large\d*)?\.jpg$/,
     (_, key, large) => `/photos/${key}${ASCII_SUFFIX}${large ? '-large' : ''}.png`);
 

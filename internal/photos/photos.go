@@ -58,11 +58,11 @@ const (
 const LargeSuffix = "-large3"
 
 // ASCIISuffix marks a photo drawn as ASCII art, for the page's hidden Informatiker mode:
-// /photos/<key>-ascii1.png is the thumbnail drawn so, /photos/<key>-ascii1-large.png the large
+// /photos/<key>-ascii2.png is the thumbnail drawn so, /photos/<key>-ascii2-large.png the large
 // photo. They are drawn from the saved photos by Handler.ASCII, in the background once a photo is
 // downloaded (Handler.DrawASCII) or else on the first request, and saved next to them. Like
 // LargeSuffix's, its number goes up whenever the drawing changes, so browsers fetch the new one.
-const ASCIISuffix = "-ascii1"
+const ASCIISuffix = "-ascii2"
 
 // oldLargeSuffixes are the names of earlier sizes, answered like LargeSuffix; their files
 // are deleted by Prune.
@@ -122,7 +122,7 @@ var (
 
 // Handler serves GET /photos/{file}, where file is "<key>.jpg" or "<key>-large3.jpg" (or an
 // earlier name of the large photo, see LargeSuffix), or one of those drawn as ASCII art,
-// "<key>-ascii1.png" or "<key>-ascii1-large.png" (see ASCIISuffix).
+// "<key>-ascii2.png" or "<key>-ascii2-large.png" (see ASCIISuffix).
 type Handler struct {
 	Dir    string                                 // where thumbnails are cached
 	Lookup func(key string) (url string, ok bool) // source URL of a photo key (menu.Store.PhotoURL)
@@ -311,8 +311,8 @@ func (h *Handler) draw(src, dst string, large bool) (err error) {
 	return os.Rename(tmp, dst)
 }
 
-// asciiKey reads the name of a photo drawn as ASCII art without its ".png": "<key>-ascii1" or
-// "<key>-ascii1-large". ok is false for any other name, an earlier ASCIISuffix's included.
+// asciiKey reads the name of a photo drawn as ASCII art without its ".png": "<key>-ascii2" or
+// "<key>-ascii2-large". ok is false for any other name, an earlier ASCIISuffix's included.
 func asciiKey(name string) (key string, large, ok bool) {
 	name, large = strings.CutSuffix(name, "-large")
 	key, ok = strings.CutSuffix(name, ASCIISuffix)

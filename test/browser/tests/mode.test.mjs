@@ -161,7 +161,7 @@ inEachBrowser((t) => {
       await waitFor(s.page, async () => {
         const imgs = [...document.querySelectorAll('.thumb')]
           .filter((img) => img.getBoundingClientRect().top < innerHeight && img.offsetParent);
-        return imgs.length > 0 && imgs.every((img) => /-ascii1\.png$/.test(img.getAttribute('src')) && img.complete && img.naturalWidth > 0);
+        return imgs.length > 0 && imgs.every((img) => /-ascii2\.png$/.test(img.getAttribute('src')) && img.complete && img.naturalWidth > 0);
       }, null, { timeout: 20000 });
 
       // An opened dish shows its large photo drawn so.
@@ -170,7 +170,7 @@ inEachBrowser((t) => {
         const img = document.querySelector('details[open] .photo');
         return img && !img.hidden && img.complete && img.naturalWidth > 0 && { src: img.getAttribute('src'), width: img.naturalWidth };
       }, null, { timeout: 20000 });
-      assert.match(large.src, /-ascii1-large\.png$/);
+      assert.match(large.src, /-ascii2-large\.png$/);
 
       await setMode(s.page, '');
       await s.page.reload();
